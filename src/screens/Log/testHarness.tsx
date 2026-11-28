@@ -57,7 +57,9 @@ export function renderLogRoutes(initial: InitialEntry) {
           { path: PATHS.plate, element: <PlateScreen /> },
           { path: PATHS.usuals, element: <Stub name="Usuals" /> },
           { path: PATHS.pots, element: <Stub name="Pots" /> },
-          { path: PATHS.potNew, element: <Stub name="New pot" /> },
+          // '/cook/new' and '/cook/:id' are one route, as in the app.
+          { path: '/cook/:cookId', element: <Stub name="Cook" /> },
+          { path: PATHS.logPots, element: <Stub name="Make my plate" /> },
           { path: PATHS.settings, element: <Stub name="Settings" /> },
         ],
       },

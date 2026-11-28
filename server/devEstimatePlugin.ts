@@ -15,15 +15,8 @@
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import type { Logger, Plugin, ViteDevServer } from 'vite';
 import Anthropic from '@anthropic-ai/sdk';
-import {
-  buildSystemPrompt,
-  estimateMeal,
-  EstimateError,
-  readEstimateRequest,
-  type CatalogueEntry,
-  type EstimateInput,
-  type EstimateOutput,
-} from '../supabase/functions/estimate/core.ts';
+import { readAnyRequest, runEstimate, type AnyEstimateInput, type AnyEstimateOutput } from '../supabase/functions/estimate/cook.ts';
+import { buildSystemPrompt, EstimateError, type CatalogueEntry } from '../supabase/functions/estimate/core.ts';
 
 async function readBody(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -71,9 +64,16 @@ export function isAcceptedContentType(raw: string | undefined): boolean {
   return type === 'application/json' || type === 'multipart/form-data';
 }
 
+/** What the terminal says came back: each kind of estimate answers in its own shape. */
+function summary(result: AnyEstimateOutput): string {
+  if (!('kind' in result)) return `${result.items.length} items`;
+  if (result.kind === 'ingredient') return `ingredient photo, ${result.foods.length} foods`;
+  return result.isCookedFood ? `pot photo, about ${result.cookedGrams.likely} g cooked` : 'pot photo, no cooked food';
+}
+
 export interface DevEstimateDeps {
   apiKey: string | undefined;
-  estimate: (input: EstimateInput) => Promise<EstimateOutput>;
+  estimate: (input: AnyEstimateInput) => Promise<AnyEstimateOutput>;
   logger: Pick<Logger, 'info' | 'error'>;
 }
 
@@ -90,7 +90,7 @@ export function createDevEstimateMiddleware(deps: DevEstimateDeps): (req: Incomi
     }
     if (!deps.apiKey) return send(res, 503, { error: 'AI estimates are off (no ANTHROPIC_API_KEY).', code: 'unavailable' });
 
-    let input: EstimateInput;
+    let input: AnyEstimateInput;
     try {
       const body = await readBody(req);
       const request = new Request('http://localhost/api/estimate', {
@@ -98,7 +98,7 @@ export function createDevEstimateMiddleware(deps: DevEstimateDeps): (req: Incomi
         headers: { 'content-type': contentType ?? 'application/json' },
         body: new Uint8Array(body),
       });
-      input = await readEstimateRequest(request);
+      input = await readAnyRequest(request);
     } catch (err) {
       if (err instanceof EstimateError) return send(res, err.status, { error: err.message, code: err.code });
       return send(res, 400, { error: 'The request could not be read.', code: 'bad_request' });
@@ -106,9 +106,7 @@ export function createDevEstimateMiddleware(deps: DevEstimateDeps): (req: Incomi
 
     try {
       const result = await deps.estimate(input);
-      deps.logger.info(
-        `[estimate] ${result.items.length} items · in ${result.usage.inputTokens} · out ${result.usage.outputTokens}`,
-      );
+      deps.logger.info(`[estimate] ${summary(result)} · in ${result.usage.inputTokens} · out ${result.usage.outputTokens}`);
       send(res, 200, result);
     } catch (err) {
       if (err instanceof EstimateError) return send(res, err.status, { error: err.message, code: err.code });
@@ -143,7 +141,7 @@ export function devEstimatePlugin(apiKey: string | undefined): Plugin {
           estimate: async (input) => {
             client ??= new Anthropic({ apiKey });
             const { catalogue, systemPrompt } = await loadCatalogue(server);
-            return estimateMeal(input, { client, catalogue, systemPrompt });
+            return runEstimate(input, { client, catalogue, systemPrompt });
           },
         }),
       );

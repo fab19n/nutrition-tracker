@@ -12,6 +12,8 @@ import { SignInPanel } from '@/components/SignInPanel/SignInPanel';
 import { SubScreenHeader } from '@/components/TopBar/TopBar';
 import { Button } from '@/components/ui/Button';
 import { ChipGroup } from '@/components/ui/Chip';
+import { resumeCookQueue, stopCookQueue } from '@/cook/appQueue';
+import { useOpenCooks } from '@/cook/hooks';
 import { resetAll, setDemoMode } from '@/db/actions';
 import { db } from '@/db/db';
 import { useMealCount, useNow, useProfile, useWeightTrend } from '@/db/hooks';
@@ -319,6 +321,7 @@ export default function SettingsScreen() {
   const syncView = useSyncView();
   const driveView = useDriveView();
   const pushView = usePushView();
+  const openCooks = useOpenCooks();
   const showToast = useUiStore((s) => s.showToast);
   const [sheet, setSheet] = useState<SheetKind | null>(null);
   const [signInOpen, setSignInOpen] = useState(false);
@@ -384,8 +387,9 @@ export default function SettingsScreen() {
   const deleteEverything = async () => {
     setConfirmDelete(false);
     // Sync and Drive stand still while this phone is wiped, and a wipe is never sent: the account's
-    // copy and the photos in Google Drive stay.
-    await Promise.all([stopSync(), stopDrive()]);
+    // copy and the photos in Google Drive stay. The cook photo queue stands still too: no reading
+    // carries on for a photo being deleted, and it comes back with no old pause held over.
+    await Promise.all([stopSync(), stopDrive(), stopCookQueue()]);
     try {
       // Reminders for this device go first, while the session's token still works.
       await Promise.all([resetAll(), forgetPush().then(forgetAccount)]);
@@ -393,6 +397,7 @@ export default function SettingsScreen() {
     } finally {
       resumeSync();
       resumeDrive();
+      resumeCookQueue();
     }
     resetUiState();
     clearLastExport();
@@ -428,11 +433,21 @@ export default function SettingsScreen() {
     ? ' Photos in your Google Drive stay there.' +
       (photosWaiting > 0 ? ` ${photosLabel(photosWaiting)} that ${photosWaiting === 1 ? "hasn't" : "haven't"} uploaded will be lost.` : '')
     : '';
+  // Dishes still being cooked aren't in the account's copy or in a backup: the wipe is the end of them.
+  const unfinished = openCooks?.length ?? 0;
+  const cooksNote =
+    unfinished > 0
+      ? ` ${unfinished} unfinished ${unfinished === 1 ? "dish you're cooking is" : "dishes you're cooking are"} only on this ${
+          syncView.linked ? 'device' : 'phone'
+        } and will be lost.`
+      : '';
   const deleteBody =
     (syncView.linked
       ? 'Every meal, weigh-in, Place and goal on this device goes, and this device signs out. The copy in your account stays, so signing in again brings it back.' +
         (unsynced > 0 ? ` ${changes(unsynced)} ${unsynced === 1 ? "hasn't" : "haven't"} synced and will be lost.` : '')
-      : "Every meal, weigh-in, Place and goal on this phone goes, and it can't be undone. Export a backup first if you want a copy.") + driveNote;
+      : "Every meal, weigh-in, Place and goal on this phone goes, and it can't be undone. Export a backup first if you want a copy.") +
+    cooksNote +
+    driveNote;
 
   return (
     <div className={styles.subScreen}>

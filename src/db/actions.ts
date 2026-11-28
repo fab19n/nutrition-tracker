@@ -18,6 +18,7 @@ import {
   listMealsAtPlace,
   listMealsForDay,
   listPersonalItems,
+  listPlaces,
   listUsuals,
   putDayRecord,
   putPersonalItem,
@@ -31,6 +32,15 @@ import {
   upsertWeekPlan,
 } from '@/db/repo';
 import { dropUploadIn, queueTrashIn, queueUploadIn, undoTrashIn } from '@/db/driveQueue';
+import {
+  potLinksOf,
+  reconcilePotLinks,
+  returnMealToPots,
+  revertPotChanges,
+  takeFromPot,
+  withItemLinks,
+  withoutPotLink,
+} from '@/db/potLinks';
 import { buildStarterGoals } from '@/db/seed/defaults';
 import { loadDemo, type DemoWorld } from '@/db/seed/demo';
 import { byId, normaliseName } from '@/data/catalogue';
@@ -243,23 +253,27 @@ export type MealPatch = Partial<
   Pick<MealLog, 'eatenAt' | 'slot' | 'name' | 'items' | 'method' | 'placeId' | 'priceRm' | 'photoId' | 'text' | 'finished' | 'isGuess'>
 >;
 
+/** Edits a meal in place. A change to a pot meal's items settles its pots too (potLinks.ts). */
 async function updateMealIn(db: KiraMakanDb, id: Id, patch: MealPatch): Promise<MealLog | undefined> {
   const settings = await loadSettings(db);
-  return db.transaction('rw', [db.meals, db.driveJobs, db.driveMeta], async () => {
+  return db.transaction('rw', [db.meals, db.pots, db.driveJobs, db.driveMeta], async () => {
     const meal = await getMeal(db, id);
     if (!meal) return undefined;
+    // An old meal-level pot link moves onto its item with the first edit.
+    const base = withItemLinks(meal);
     const next: MealLog = pointerAfter(
       meal,
       withoutUndefined({
-        ...meal,
+        ...base,
         ...patch,
-        items: patch.items ? patch.items.map(withOriginal) : meal.items,
+        items: patch.items ? patch.items.map(withOriginal) : base.items,
         updatedAt: stampNow(),
         syncState: touchedSyncState(meal.syncState),
       }),
     );
     if (patch.eatenAt) next.logicalDay = dayOf(patch.eatenAt, settings);
     if (next.items.length === 0) throw new RangeError('A meal needs at least one item');
+    if (patch.items) next.items = (await reconcilePotLinks(db, base, next.items, next.logicalDay)).items;
     await db.meals.put(next);
     if (next.photoId && next.photoId !== meal.photoId) await queueUploadIn(db, next);
     return next;
@@ -271,7 +285,8 @@ export interface SavedMeal {
   /**
    * Takes the save back ("Saved · ~560 kcal · Undo"). A new meal is removed with what it
    * taught (Usual count, Place price and trays, a Place it created), and its photo leaves the
-   * Drive queue, or Google Drive if it already went up; an edit gets its previous version back.
+   * Drive queue, or Google Drive if it already went up; an edit gets its previous version back,
+   * and the servings it moved in or out of pots move back.
    */
   undo: Undo;
 }
@@ -282,6 +297,9 @@ export interface SavedMeal {
  * In edit mode the draft only changes what it carries: a field it leaves out keeps the stored
  * meal's value, so an edit of the items never moves a meal to today or drops its Place.
  * Place, price and photo are cleared by naming the key with no value (`{ priceRm: undefined }`).
+ *
+ * Pot links are never taken from the draft: a new meal gets none, and an edit settles the pots
+ * from the links the stored meal has (potLinks.ts).
  */
 async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMeal> {
   if (draft.items.length === 0) throw new RangeError('A meal needs at least one item');
@@ -290,7 +308,7 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
   const stamp = stampNow();
   const items = draft.items.map(withOriginal);
 
-  return db.transaction('rw', [db.meals, db.places, db.usuals, db.driveJobs, db.driveMeta], async () => {
+  return db.transaction('rw', [db.meals, db.places, db.usuals, db.pots, db.driveJobs, db.driveMeta], async () => {
     let createdPlaceId: Id | undefined;
     const draftPlaceId = async (): Promise<Id | undefined> => {
       if (meta.placeId) return meta.placeId;
@@ -306,9 +324,11 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
     const editing = meta.editingMealId ? await getMeal(db, meta.editingMealId) : undefined;
     if (editing) {
       const placeChosen = 'placeId' in meta || 'placeName' in meta;
-      // The stored meal is spread, so its Drive pointer stays unless the photo changed.
+      // The stored meal is spread, so its Drive pointer stays unless the photo changed. An old
+      // meal-level pot link moves onto its item.
+      const base = withItemLinks(editing);
       const updated: MealLog = pointerAfter(editing, withoutUndefined({
-        ...editing,
+        ...base,
         eatenAt: meta.eatenAt ?? editing.eatenAt,
         logicalDay: meta.eatenAt ? dayOf(meta.eatenAt, settings) : editing.logicalDay,
         slot: meta.slot ?? editing.slot,
@@ -325,12 +345,18 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
         updatedAt: stamp,
         syncState: touchedSyncState(editing.syncState),
       }));
+      const settled = await reconcilePotLinks(db, base, items, updated.logicalDay);
+      updated.items = settled.items;
       await db.meals.put(updated);
       // A stray job left by the undo drops itself when it runs (its meal no longer holds the photo).
       if (updated.photoId && updated.photoId !== editing.photoId) await queueUploadIn(db, updated);
       const undo: Undo = async () => {
-        await db.transaction('rw', [db.meals, db.places], async () => {
+        await db.transaction('rw', [db.meals, db.places, db.pots], async () => {
+          // A pot meal deleted since the edit has settled its pots already: bringing it back
+          // would leave it holding servings its pots don't count as taken.
+          if (potLinksOf(editing).length > 0 && !(await getMeal(db, editing.id))) return;
           await db.meals.put(editing);
+          await revertPotChanges(db, settled.changes);
           await removeCreatedPlace();
         });
       };
@@ -338,6 +364,8 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
     }
 
     const eatenAt = meta.eatenAt ?? stamp;
+    // Only logging from a pot makes a pot link: one that arrives in a draft is a copy's leftover.
+    const added = items.map(withoutPotLink);
     const meal: MealLog = withoutUndefined({
       // An edit of a meal that was deleted meanwhile (on another device) saves it again under its own id.
       id: meta.editingMealId ?? newId(),
@@ -351,8 +379,8 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
         ((meta.method === 'text' || meta.method === 'photo') && meta.text && TEXT_PARTS.test(meta.text)
           ? mealNameFromText(meta.text)
           : undefined) ||
-        defaultMealName(items),
-      items,
+        defaultMealName(added),
+      items: added,
       method: meta.method,
       placeId: await draftPlaceId(),
       priceRm: meta.priceRm,
@@ -384,36 +412,10 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
 }
 
 /**
- * Takes up to `servings` out of a pot that's still in the fridge on `day` (cooked, not cleared,
- * not finished). Returns how many it took: 0 when the pot is gone, cleared or empty.
- * Call inside a transaction that includes `db.pots`.
- */
-async function takeFromPot(db: KiraMakanDb, potId: Id, servings: number, day: LogicalDay): Promise<number> {
-  const before = await getPot(db, potId);
-  if (!before || before.servingsLeft <= 0) return 0;
-  if (compareDays(before.cookedOn, day) > 0 || compareDays(before.expiresOn, day) < 0) return 0;
-  const after = await takePotServings(db, potId, servings);
-  return after ? before.servingsLeft - after.servingsLeft : 0;
-}
-
-/**
- * Puts a pot meal's servings back in its pot (never above the pot's total). Returns how many
- * went back: 0 for meals not from a pot, or when the pot was deleted.
- * Call inside a transaction that includes `db.pots`.
- */
-async function returnToPot(db: KiraMakanDb, meal: MealLog): Promise<number> {
-  if (!meal.fromPot || meal.fromPot.servings <= 0) return 0;
-  const before = await getPot(db, meal.fromPot.potId);
-  if (!before) return 0;
-  const after = await takePotServings(db, meal.fromPot.potId, -meal.fromPot.servings);
-  return after ? after.servingsLeft - before.servingsLeft : 0;
-}
-
-/**
- * Deletes a meal (and its photo). A pot serving goes back into its pot. A photo waiting to upload
+ * Deletes a meal (and its photo). Pot servings go back into their pots. A photo waiting to upload
  * leaves the queue, and one already in Google Drive goes to Drive's trash a minute later (§10.18).
- * The undo puts all of it back as it was: the upload job, and the Drive file (the trash is
- * cancelled, or undone if it already ran).
+ * The undo puts all of it back as it was: the servings that went back, the upload job, and the
+ * Drive file (the trash is cancelled, or undone if it already ran).
  */
 async function deleteMealIn(db: KiraMakanDb, id: Id): Promise<Undo> {
   const removed = await db.transaction('rw', [db.meals, db.photos, db.pots, db.driveJobs], async () => {
@@ -422,7 +424,7 @@ async function deleteMealIn(db: KiraMakanDb, id: Id): Promise<Undo> {
     const photo: PhotoRecord | undefined = meal.photoId ? await getPhoto(db, meal.photoId) : undefined;
     await db.meals.delete(id);
     if (photo) await db.photos.delete(photo.id);
-    const returned = await returnToPot(db, meal);
+    const returned = await returnMealToPots(db, meal);
     const removedJob = meal.photoId ? await dropUploadIn(db, meal.photoId) : undefined;
     const pointer = drivePointerOf(meal);
     if (pointer) await queueTrashIn(db, pointer.fileId);
@@ -433,8 +435,7 @@ async function deleteMealIn(db: KiraMakanDb, id: Id): Promise<Undo> {
     await db.transaction('rw', [db.meals, db.photos, db.pots, db.driveJobs], async () => {
       await db.meals.put(removed.meal);
       if (removed.photo) await db.photos.put(removed.photo);
-      const pot = removed.meal.fromPot;
-      if (pot && removed.returned > 0) await takePotServings(db, pot.potId, removed.returned);
+      for (const { potId, servings } of removed.returned) await takePotServings(db, potId, servings);
       if (removed.removedJob) await db.driveJobs.put(removed.removedJob);
       if (removed.pointer) await undoTrashIn(db, removed.pointer.fileId);
     });
@@ -444,33 +445,42 @@ async function deleteMealIn(db: KiraMakanDb, id: Id): Promise<Undo> {
 /**
  * Logs the same meal again, now (or at `at`). The copy gets new ids, a fresh slot and no
  * photo (nor its Drive pointer). A copied "typical one" is a meal you logged yourself, so it's no longer a guess.
- * A pot serving takes the same servings out of its pot again while the pot is still in the
- * fridge (as many as are left); otherwise the copy is a plain meal with no pot link.
+ * Each pot item takes the same servings out of its pot again while the pot is still in the
+ * fridge on the copy's day (as many as are left); otherwise that item has no pot link.
  */
 async function duplicateMealIn(db: KiraMakanDb, id: Id, at?: Instant): Promise<MealLog | undefined> {
   const settings = await loadSettings(db);
   return db.transaction('rw', [db.meals, db.pots], async () => {
-    const source = await getMeal(db, id);
-    if (!source) return undefined;
+    const stored = await getMeal(db, id);
+    if (!stored) return undefined;
+    const source = withItemLinks(stored);
     const stamp = stampNow();
     const eatenAt = at ?? stamp;
-    const { photoId: _photo, photoDrive: _drive, isGuess: _guess, fromPot, ...rest } = source;
+    const day = dayOf(eatenAt, settings);
+    const links = new Map(potLinksOf(source).map((link) => [link.itemId, link]));
+    const items: MealItem[] = [];
+    for (const item of source.items) {
+      const copied: MealItem = { ...withoutPotLink(item), id: newId() };
+      const link = links.get(item.id);
+      if (link) {
+        const taken = await takeFromPot(db, link.potId, link.servings, day);
+        if (taken > 0) copied.fromPot = { potId: link.potId, servings: taken };
+      }
+      items.push(copied);
+    }
+    const { photoId: _photo, photoDrive: _drive, isGuess: _guess, ...rest } = source;
     const copy: MealLog = {
       ...rest,
       method: source.method === 'guess' ? 'manual' : source.method,
       id: newId(),
       eatenAt,
-      logicalDay: dayOf(eatenAt, settings),
+      logicalDay: day,
       slot: suggestSlot(eatenAt, settings.tz, settings.rolloverHour),
-      items: source.items.map((item) => ({ ...item, id: newId() })),
+      items,
       createdAt: stamp,
       updatedAt: stamp,
       syncState: 'local',
     };
-    if (fromPot) {
-      const taken = await takeFromPot(db, fromPot.potId, fromPot.servings, copy.logicalDay);
-      if (taken > 0) copy.fromPot = { potId: fromPot.potId, servings: taken };
-    }
     await db.meals.put(copy);
     return copy;
   });
@@ -662,6 +672,34 @@ function dominantSource(pot: Pot): SourceTag {
   return top?.source ?? 'catalogue';
 }
 
+/** The meal line for `taken` servings out of `pot`, linked to it. */
+function potMealItem(pot: Pot, taken: number): MealItem {
+  return withOriginal({
+    id: newId(),
+    name: pot.name,
+    unitMacros: scaleMacros(sumMacros(pot.ingredients.map((i) => i.macros)), 1 / pot.servings),
+    // What the pot actually gave, so the calories and the pot always agree.
+    quantity: taken,
+    uncertainty: POT_UNCERTAINTY,
+    source: dominantSource(pot),
+    // The link lets a delete from the diary put the servings back, and Duplicate take more.
+    fromPot: { potId: pot.id, servings: taken },
+  });
+}
+
+/** The undo of logging from pots: removes the meal and puts its servings back. */
+function undoPotMeal(db: KiraMakanDb, id: Id): Undo {
+  return async () => {
+    await db.transaction('rw', [db.pots, db.meals], async () => {
+      // Already deleted (from the diary, which put the servings back): nothing more to return.
+      const current = await getMeal(db, id);
+      if (!current) return;
+      await db.meals.delete(id);
+      await returnMealToPots(db, current);
+    });
+  };
+}
+
 /** Takes servings (½ allowed) out of a pot and logs them as a meal. */
 async function logPotServingIn(
   db: KiraMakanDb,
@@ -685,29 +723,16 @@ async function logPotServingIn(
     const requested = Math.min(servings, before.servingsLeft);
     const after = (await takePotServings(db, potId, requested)) ?? before;
     const taken = before.servingsLeft - after.servingsLeft;
-    const perServing = scaleMacros(sumMacros(before.ingredients.map((i) => i.macros)), 1 / before.servings);
     const logged: MealLog = withoutUndefined({
       id: newId(),
       eatenAt,
       logicalDay: eatenDay,
       slot: opts.slot ?? suggestSlot(eatenAt, settings.tz, settings.rolloverHour),
       name: before.name,
-      items: [
-        withOriginal({
-          id: newId(),
-          name: before.name,
-          unitMacros: perServing,
-          // What the pot actually gave, so the calories and the pot always agree.
-          quantity: taken,
-          uncertainty: POT_UNCERTAINTY,
-          source: dominantSource(before),
-        }),
-      ],
+      items: [potMealItem(before, taken)],
       method: 'pot' as const,
       placeId: opts.placeId,
       finished: 'all' as const,
-      // The link lets a delete from the diary put the servings back, and Duplicate take more.
-      fromPot: taken > 0 ? { potId, servings: taken } : undefined,
       createdAt: stamp,
       updatedAt: stamp,
       syncState: 'local' as const,
@@ -716,16 +741,78 @@ async function logPotServingIn(
     return { meal: logged, pot: after };
   });
 
-  const undo: Undo = async () => {
-    await db.transaction('rw', [db.pots, db.meals], async () => {
-      // Already deleted (from the diary, which put the servings back): nothing more to return.
-      const current = await getMeal(db, meal.id);
-      if (!current) return;
-      await db.meals.delete(meal.id);
-      await returnToPot(db, current);
+  return { meal, pot, undo: undoPotMeal(db, meal.id) };
+}
+
+export interface PlateInput {
+  /** What to take from each pot, in the order the meal lists them. 0 leaves a pot out. */
+  pots: readonly { potId: Id; servings: number }[];
+  /** Food on the plate that isn't from a pot (a fried egg, keropok). */
+  extras?: readonly MealItem[];
+  eatenAt?: Instant;
+  slot?: MealSlot;
+  /** Left out: Home, when there is one. */
+  placeId?: Id;
+}
+
+export interface PlateResult {
+  meal: MealLog;
+  /** The pots that gave servings, as they are now, in the order of the meal's items. */
+  pots: Pot[];
+  /** Removes the meal and returns every pot's servings. */
+  undo: Undo;
+}
+
+/**
+ * "Make my plate": one meal from several pots, plus anything else on the plate, saved in one go.
+ * A pot gives only what it has: one that's finished, cleared by the meal's day or deleted is left
+ * out. Throws a RangeError when that leaves nothing to log.
+ */
+async function logPlateIn(db: KiraMakanDb, input: PlateInput): Promise<PlateResult> {
+  // One line per pot, however the request lists it.
+  const wanted = new Map<Id, number>();
+  for (const { potId, servings } of input.pots) {
+    if (!Number.isFinite(servings) || servings < 0) throw new RangeError(`Servings can't be negative: ${servings}`);
+    if (servings > 0) wanted.set(potId, (wanted.get(potId) ?? 0) + servings);
+  }
+  const settings = await loadSettings(db);
+  const stamp = stampNow();
+  const eatenAt = input.eatenAt ?? stamp;
+  const eatenDay = dayOf(eatenAt, settings);
+
+  const { meal, pots } = await db.transaction('rw', [db.pots, db.meals, db.places], async () => {
+    const items: MealItem[] = [];
+    const used: Pot[] = [];
+    for (const [potId, servings] of wanted) {
+      const before = await getPot(db, potId);
+      if (!before || before.servings <= 0 || before.servingsLeft <= 0) continue;
+      if (compareDays(eatenDay, before.expiresOn) > 0) continue;
+      const after = await takePotServings(db, potId, servings);
+      if (!after) continue;
+      items.push(potMealItem(before, before.servingsLeft - after.servingsLeft));
+      used.push(after);
+    }
+    for (const extra of input.extras ?? []) items.push(withOriginal({ ...withoutPotLink(extra), id: newId() }));
+    if (items.length === 0) throw new RangeError('There is nothing left to put on the plate.');
+    const logged: MealLog = withoutUndefined({
+      id: newId(),
+      eatenAt,
+      logicalDay: eatenDay,
+      slot: input.slot ?? suggestSlot(eatenAt, settings.tz, settings.rolloverHour),
+      name: defaultMealName(items),
+      items,
+      method: 'pot' as const,
+      placeId: input.placeId ?? (await listPlaces(db)).find((p) => p.type === 'home')?.id,
+      finished: 'all' as const,
+      createdAt: stamp,
+      updatedAt: stamp,
+      syncState: 'local' as const,
     });
-  };
-  return { meal, pot, undo };
+    await db.meals.put(logged);
+    return { meal: logged, pots: used };
+  });
+
+  return { meal, pots, undo: undoPotMeal(db, meal.id) };
 }
 
 /**
@@ -982,6 +1069,7 @@ export function createActions(db: KiraMakanDb) {
     deleteBonus: (id: Id) => removeRow(db, 'bonuses', id),
     logPotServing: (potId: Id, servings: number, opts?: { eatenAt?: Instant; slot?: MealSlot; placeId?: Id }) =>
       logPotServingIn(db, potId, servings, opts),
+    logPlate: (input: PlateInput) => logPlateIn(db, input),
     rememberCorrection: (item: MealItem, placeId: Id | undefined, scope: PersonalItem['scope']) =>
       rememberCorrectionIn(db, item, placeId, scope),
     completeSetup: (input: SetupInput) => completeSetupIn(db, input),
@@ -1010,6 +1098,7 @@ export const {
   addBonus,
   deleteBonus,
   logPotServing,
+  logPlate,
   rememberCorrection,
   completeSetup,
   loadDemoData,

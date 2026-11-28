@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router';
-import { CookingPot, Plus, Repeat } from 'lucide-react';
+import { CookingPot, Plus, Repeat, Soup } from 'lucide-react';
 import { goBack } from '@/app/history';
 import { PATHS } from '@/app/paths';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
@@ -9,14 +9,17 @@ import { SubScreenHeader } from '@/components/TopBar/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { SectionHeading } from '@/components/ui/SectionHeading';
-import { usePots, useToday } from '@/db/hooks';
+import { useOpenCooks } from '@/cook/hooks';
+import type { CookDraft } from '@/cook/types';
+import { usePots, useProfile, useToday } from '@/db/hooks';
 import { logPotServings, potServingKcal, potState, useSavedRecipes, type SavedRecipe } from '@/db/pots';
+import { todayFor } from '@/db/selectors';
 import { fmtInt } from '@/domain/format';
 import { mealMacros } from '@/domain/meal';
 import type { LogicalDay, Pot } from '@/domain/types';
 import { useUiStore } from '@/state/ui';
 import { useInFlight } from '@/screens/inFlight';
-import { clearsText, cookAgainPath, cookedText, kcalText, servingToast } from './potModel';
+import { clearsText, cookAgainPath, cookedText, kcalText, servingToast, startedText } from './potModel';
 import styles from './Pots.module.css';
 
 function RecipeRow({ recipe, today, onCookAgain }: { recipe: SavedRecipe; today: LogicalDay; onCookAgain: () => void }) {
@@ -35,7 +38,28 @@ function RecipeRow({ recipe, today, onCookAgain }: { recipe: SavedRecipe; today:
   );
 }
 
-/** @design S26 Pots list — active pots (C38) with Log 1 serving, saved recipes with Cook again, and New pot. */
+/** A dish still being cooked: the day it was started, and the way back to it. */
+function CookRow({ cook, started, onContinue }: { cook: CookDraft; started: string; onContinue: () => void }) {
+  const count = cook.ingredients.length;
+  return (
+    <li className={styles.recipe}>
+      <div className={styles.recipeText}>
+        <h3 className={styles.recipeName}>{cook.name}</h3>
+        <p className={styles.recipeDetail}>
+          {started} · {count === 0 ? 'no ingredients yet' : `${fmtInt(count)} ${count === 1 ? 'ingredient' : 'ingredients'}`}
+        </p>
+      </div>
+      <Button variant="secondary" size="sm" aria-label={`Continue cooking ${cook.name}`} onClick={onContinue}>
+        Continue
+      </Button>
+    </li>
+  );
+}
+
+/**
+ * @design S26 Pots list — dishes still cooking, active pots (C38) with Log 1 serving, saved recipes
+ * with Cook again, Make my plate (two or more pots) and New pot (cooking a meal).
+ */
 export default function PotsScreen() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -43,6 +67,9 @@ export default function PotsScreen() {
   const today = useToday();
   const pots = usePots();
   const recipes = useSavedRecipes();
+  // Dishes with something in them, the one used last first.
+  const cooks = useOpenCooks();
+  const profile = useProfile();
   // One serving per tap: a double tap while the first save runs is ignored.
   const inFlight = useInFlight();
 
@@ -61,8 +88,8 @@ export default function PotsScreen() {
       }
     });
 
-  const loading = pots === undefined || recipes === undefined;
-  const empty = !loading && pots.length === 0 && recipes.length === 0;
+  const loading = pots === undefined || recipes === undefined || cooks === undefined;
+  const empty = !loading && pots.length === 0 && recipes.length === 0 && cooks.length === 0;
 
   return (
     <div className={styles.screen}>
@@ -77,14 +104,40 @@ export default function PotsScreen() {
           <EmptyState
             icon={<CookingPot />}
             headline="Cooked a big pot?"
-            body="Type the recipe once and log servings in one tap."
+            body="Photograph or type what goes in, then log servings in one tap."
             actionLabel="New pot"
-            onAction={() => navigate(PATHS.potNew)}
+            onAction={() => navigate(PATHS.cookNew)}
           />
         </div>
       ) : (
         <>
+          {cooks.length > 0 ? (
+            <>
+              <SectionHeading>Cooking now</SectionHeading>
+              <Card radius="card" padding="4px 14px" className={styles.listCard}>
+                <ul className={styles.list} aria-label="Cooking now">
+                  {cooks.map((cook) => (
+                    <CookRow
+                      key={cook.id}
+                      cook={cook}
+                      started={startedText(todayFor(profile, new Date(cook.startedAt)), today)}
+                      onContinue={() => navigate(PATHS.cook(cook.id))}
+                    />
+                  ))}
+                </ul>
+              </Card>
+            </>
+          ) : null}
+
           <SectionHeading>Active pots</SectionHeading>
+          {pots.length >= 2 ? (
+            <div className={styles.makePlate}>
+              <Button size="md" icon={<Soup size={18} strokeWidth={2} />} onClick={() => navigate(PATHS.logPots)}>
+                Make my plate
+              </Button>
+              <p className={styles.makePlateNote}>One meal from several pots</p>
+            </div>
+          ) : null}
           {pots.length > 0 ? (
             <ul className={styles.cards}>
               {pots.map((pot) => {
@@ -101,6 +154,7 @@ export default function PotsScreen() {
                       busy={inFlight.busy(pot.id)}
                       onLog={() => void logOne(pot)}
                       onOpen={() => navigate(PATHS.pot(pot.id))}
+                      thumb={pot.thumb}
                     />
                   </li>
                 );
@@ -108,7 +162,7 @@ export default function PotsScreen() {
             </ul>
           ) : (
             <Card radius="card" padding="14px 16px" dashed className={styles.none}>
-              Nothing in the fridge right now. Cook a saved recipe again, or start a new pot.
+              {recipes.length > 0 ? 'Nothing in the fridge right now. Cook a saved recipe again, or start a new pot.' : 'Nothing in the fridge right now.'}
             </Card>
           )}
 
@@ -129,7 +183,7 @@ export default function PotsScreen() {
 
       {!loading && !empty ? (
         <div className={styles.footer}>
-          <Button icon={<Plus size={18} strokeWidth={2} />} onClick={() => navigate(PATHS.potNew)}>
+          <Button icon={<Plus size={18} strokeWidth={2} />} onClick={() => navigate(PATHS.cookNew)}>
             New pot
           </Button>
         </div>

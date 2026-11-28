@@ -24,14 +24,20 @@
  *   chips. Spices, onion and garlic share one "Rempah and bawang" line for the whole pot.
  * - Anything else becomes an "AI guess" ingredient with a rough kcal the user can edit.
  *
- * Pure and offline (pots never call AI, ARCHITECTURE.md §10.8). Never throws: unreadable input
- * gives an empty list.
+ * Weights (Cook a meal, design/cook-a-meal-spec.md): a row with `per100g` is weight-based, and its
+ * macros are always per100g × grams ÷ 100. With `{ weights: true }` the reader also gives a line
+ * its grams, per-100 g values and food group, but only where they're reliably known: a typed
+ * weight, oil by the spoon (13.5 g a tbsp), water by volume and raw rice by the cup. Editing such
+ * a row never leaves old grams or per100g behind (reestimateIngredient, withIngredientKcal).
+ *
+ * Pure and offline (a typed ingredient never calls AI, ARCHITECTURE.md §10.8). Never throws:
+ * unreadable input gives an empty list.
  */
 import { CATALOGUE_TERMS, byId, defaultVariantOf, normaliseName } from '@/data/catalogue';
 import { portionUnit } from '@/data/portionUnits';
 import { fmtInt } from '@/domain/format';
 import { scaleMacros, sumMacros } from '@/domain/meal';
-import type { CatalogueItem, Macros, PotIngredient, SourceTag } from '@/domain/types';
+import type { CatalogueItem, IngredientGroup, Macros, PotIngredient, SourceTag } from '@/domain/types';
 import { editDistance } from './local/fuzzy';
 
 // ---------------------------------------------------------------------------
@@ -301,6 +307,8 @@ const AROMATIC_WORDS = [
   'tamarind',
   'herbs',
   'spices',
+  // Two words, so it's found before "garam" (salt) is.
+  'garam masala',
 ];
 
 type RecipeTarget = { kind: 'food'; id: string } | { kind: 'raw'; id: string } | { kind: 'zero'; name: string };
@@ -328,9 +336,90 @@ interface RawIngredient {
   density: number;
   /** How a unit reads on this ingredient ("1 peket" of noodles, not "1 kotak"). */
   labels?: Partial<Record<RecipeUnit, string>>;
+  /** How its weight changes in the pot. */
+  group: IngredientGroup;
+  /** A cup of it is a standard measure, so cups give a reliable weight (raw rice). */
+  cupIsWeight?: boolean;
+  /**
+   * Read only while cooking a meal (`weights`), and only as a line's whole name: "rice" there is
+   * the raw grain, but "rice flour" is not. New pot reads these as it always has.
+   */
+  cookOnly?: boolean;
 }
 
+/** A 250 ml cup of raw rice weighs about this much. */
+export const RICE_CUP_GRAMS = 200;
+
 const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
+  beras: {
+    name: 'Beras',
+    // Cooked rice keeps its own catalogue names ("nasi", "steamed rice").
+    terms: [
+      'beras',
+      'beras basmathi',
+      'beras basmati',
+      'beras wangi',
+      'beras pulut',
+      'beras ponni',
+      'beras jasmine',
+      'beras putih',
+      'beras perang',
+      'beras biasa',
+      'rice',
+      'basmati rice',
+      'basmathi rice',
+      'white basmati rice',
+      'white rice',
+      'plain rice',
+      'ponni',
+      'ponni rice',
+      'ponni boiled rice',
+      'parboiled rice',
+      'jasmine rice',
+      'fragrant rice',
+      'brown rice',
+      'raw rice',
+      'raw white rice',
+      'uncooked rice',
+    ],
+    cookOnly: true,
+    per100g: { kcal: 360, proteinG: 7, carbsG: 79, fatG: 0.7 },
+    unit: 'cup',
+    usual: 1,
+    pieceG: 200,
+    packG: 1000,
+    density: RICE_CUP_GRAMS / 250,
+    group: 'rawGrain',
+    cupIsWeight: true,
+  },
+  'dhal-kering': {
+    name: 'Dhal',
+    terms: [
+      'dhal',
+      'dal',
+      'kacang dhal',
+      'kacang dal',
+      'dhal kuning',
+      'lentils',
+      'dried lentils',
+      'red lentils',
+      'green lentils',
+      'brown lentils',
+      'raw dhal',
+      'dry dhal',
+      'dried dhal',
+      // The split pulses by name.
+      ...['toor', 'thoor', 'tur', 'moong', 'mung', 'masoor', 'chana', 'urad', 'yellow'].flatMap((kind) => [`${kind} dhal`, `${kind} dal`]),
+    ],
+    per100g: { kcal: 345, proteinG: 24, carbsG: 60, fatG: 1.5 },
+    unit: 'cup',
+    usual: 1,
+    pieceG: 200,
+    packG: 500,
+    density: 0.8,
+    group: 'driedLegume',
+    cookOnly: true,
+  },
   'gula-melaka': {
     name: 'Gula melaka',
     terms: ['gula melaka', 'gula merah', 'gula kabung', 'gula aren', 'palm sugar'],
@@ -340,6 +429,7 @@ const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
     pieceG: 45,
     packG: 500,
     density: 0.8,
+    group: 'other',
   },
   'ikan-bilis-kering': {
     name: 'Ikan bilis',
@@ -350,6 +440,7 @@ const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
     pieceG: 3,
     packG: 150,
     density: 0.36,
+    group: 'other',
   },
   'mee-kuning': {
     name: 'Mee kuning',
@@ -361,6 +452,7 @@ const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
     packG: 450,
     density: 0.45,
     labels: { pack: 'peket' },
+    group: 'other',
   },
   tauhu: {
     name: 'Tauhu',
@@ -371,6 +463,7 @@ const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
     pieceG: 100,
     packG: 400,
     density: 1,
+    group: 'other',
   },
   tempe: {
     name: 'Tempe',
@@ -381,11 +474,47 @@ const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
     pieceG: 80,
     packG: 150,
     density: 1,
+    group: 'other',
   },
 };
 
-const RAW_TERMS: ReadonlyMap<string, string> = new Map(
-  Object.entries(RAW_INGREDIENTS).flatMap(([id, raw]) => raw.terms.map((term) => [normaliseName(term), id] as const)),
+function rawTermsWhere(cookOnly: boolean): ReadonlyMap<string, string> {
+  return new Map(
+    Object.entries(RAW_INGREDIENTS)
+      .filter(([, raw]) => (raw.cookOnly ?? false) === cookOnly)
+      .flatMap(([id, raw]) => raw.terms.map((term) => [normaliseName(term), id] as const)),
+  );
+}
+
+const RAW_TERMS = rawTermsWhere(false);
+const COOK_TERMS = rawTermsWhere(true);
+
+/**
+ * The food group of the pot ingredients the catalogue knows. A group decides how a weight changes
+ * in the pot, so a line only gets one when what it is isn't in doubt.
+ */
+const FOOD_GROUPS: Readonly<Record<string, IngredientGroup>> = {
+  'ayam-seekor': 'meat',
+  'minyak-masak': 'oil',
+  santan: 'liquid',
+  'susu-pekat': 'liquid',
+  kentang: 'otherVeg',
+  gula: 'other',
+  'rempah-bawang': 'other',
+};
+
+/** Raw foods the catalogue lacks, by their whole name only ("sos ikan" is not a fish). */
+const NAME_GROUPS: ReadonlyMap<string, IngredientGroup> = new Map(
+  (
+    [
+      ['meat', ['daging', 'daging lembu', 'daging kambing', 'kambing', 'beef', 'mutton', 'lamb', 'meat']],
+      ['fish', ['ikan', 'ikan kembung', 'ikan tenggiri', 'ikan merah', 'fish', 'udang', 'prawn', 'prawns', 'shrimp', 'sotong', 'squid']],
+      ['leafyVeg', ['bayam', 'kangkung', 'sawi', 'kailan', 'spinach', 'kobis', 'cabbage']],
+      ['otherVeg', ['carrot', 'carrots', 'lobak', 'lobak merah', 'tomato', 'tomatoes', 'terung', 'brinjal', 'bendi', 'kacang panjang', 'long beans']],
+      ['liquid', ['stock', 'stok', 'air rebusan', 'coconut cream']],
+      ['oil', ['ghee']],
+    ] as const
+  ).flatMap(([group, names]) => names.map((name) => [name, group] as const)),
 );
 
 /** Chicken cuts, bought by the piece with bone: their label on the pot and grams as sold (about 120 g a ketul). */
@@ -452,6 +581,67 @@ const RECIPE_TERMS: ReadonlyMap<string, RecipeTarget> = new Map<string, RecipeTa
   ['salt', { kind: 'zero', name: 'Garam' }],
 ]);
 
+// A line read as water, ice or salt counts as nothing, where nobody can see what was lost. So these
+// words claim a line only when the rest of it leaves them plain: "sotong air" is squid, not water.
+// A line nothing claims becomes a rough guess, which says so on its row.
+
+/** The words that count as nothing. */
+const NOTHING_WORDS: ReadonlySet<string> = new Set(['air', 'water', 'ais', 'ice', 'garam', 'salt']);
+
+/** What can sit beside water, ice or salt and leave it plain: how it is, how much, and measures the reader has no unit for. */
+const PLAIN_WORDS: ReadonlySet<string> = new Set(
+  [
+    // How it is.
+    'panas sejuk suam kuku hangat masak kosong paip tapis tawar minum biasa mendidih batu ketul ketulan hancur bersih halus kasar bukit',
+    'iodin beriodin laut himalaya kiub serbuk kristal',
+    'hot cold warm lukewarm boiled boiling plain normal tap filtered distilled drinking mineral iced cooled clean room temp temperature fresh',
+    'cube cubes block blocks sea rock table cooking fine coarse crushed kosher black natural flakes crystal crystals powder powdered',
+    'iodised iodized pink himalayan',
+    // How much, and as you like.
+    'secukup secukupnya rasa rasanya ikut mengikut selera citarasa sesuai suka kepekatan keperluan jika kalau perlu atau sahaja saja je jer',
+    'sikit sedikit banyak lagi agak lebih kurang penuh separuh tambah secubit cubit genggam titik',
+    'as per or so if only just need needed require required desired according accordingly adjust enough divided another half very roughly',
+    'approximately approx some little more extra about around add added full taste bit pinch handful dash drop drops splash small big',
+    // Measures.
+    'gelas segelas glass glasses mangkuk semangkuk bowl bowls mug tumbler gayung camca jug jag teko botol bottle bottles periuk pot sudu',
+    'spoon spoons spoonful cawan cup cups',
+  ].flatMap((line) => line.split(' ')),
+);
+
+/** These start what something is for ("water to cook rice", "garam untuk perap ikan"). */
+const PURPOSE_WORDS: ReadonlySet<string> = new Set(['for', 'untuk', 'utk', 'to', 'buat']);
+
+/**
+ * "salt to marinate 500 g fish": the only amount comes after "to", so what follows is going in too,
+ * not just named as the purpose. "500 ml water to cook rice" has the water's own amount first.
+ */
+function amountOnlyAfter(tokens: readonly string[], word: string): boolean {
+  const at = tokens.indexOf(word);
+  if (at < 0) return false;
+  const amountAtIndex = (i: number) => numberAt(tokens, i, false) !== undefined;
+  return tokens.some((_, i) => i > at && amountAtIndex(i)) && !tokens.some((_, i) => i < at && amountAtIndex(i));
+}
+
+function isPlainNothing(words: readonly string[], tokens: readonly string[]): boolean {
+  const purpose = words.findIndex((w, i) => PURPOSE_WORDS.has(w) && words.slice(0, i).some((v) => NOTHING_WORDS.has(v)));
+  const marker = words[purpose];
+  const name = marker === undefined || amountOnlyAfter(tokens, marker) ? words : words.slice(0, purpose);
+  return name.every((w) => NOTHING_WORDS.has(w) || PLAIN_WORDS.has(w) || CONNECTORS.has(w) || NUMBER_WORDS[w] !== undefined);
+}
+
+/**
+ * "Chicken stock", "air rebusan ayam": a liquid made from chicken, not a chicken. Only the words
+ * right beside it count, as typed: in "stock 1 kg ayam" the chicken has its own weight.
+ */
+const BEFORE_CHICKEN_LIQUID: ReadonlySet<string> = new Set(['air', 'water', 'stock', 'stok', 'kaldu', 'broth', 'rebusan']);
+const AFTER_CHICKEN_LIQUID: ReadonlySet<string> = new Set(['water', 'stock', 'stok', 'kaldu', 'broth']);
+
+function isChickenLiquid(tokens: readonly string[]): boolean {
+  return tokens.some(
+    (w, i) => CHICKEN_WORDS.has(w) && (BEFORE_CHICKEN_LIQUID.has(tokens[i - 1] ?? '') || AFTER_CHICKEN_LIQUID.has(tokens[i + 1] ?? '')),
+  );
+}
+
 /** The pot-ingredient entries (category 'other') by normalised name and alias. */
 const INGREDIENT_TERMS: ReadonlyMap<string, string> = new Map(
   CATALOGUE_TERMS.filter((t) => byId(t.id)?.category === 'other').map((t) => [t.term, t.id] as const),
@@ -466,7 +656,8 @@ const FOOD_TERMS: ReadonlyMap<string, string> = (() => {
 
 /** One-word terms a typo may be one edit away from (recipe words and pot ingredients only: general foods are too many to guess at). */
 const FUZZY_TERMS: readonly (readonly [term: string, target: RecipeTarget])[] = [
-  ...[...RECIPE_TERMS.entries()].filter(([term]) => !term.includes(' ')),
+  // Never a word that counts as nothing: a typo must not take food out ("wafer" is one letter from "water").
+  ...[...RECIPE_TERMS.entries()].filter(([term, target]) => !term.includes(' ') && target.kind !== 'zero'),
   ...[...INGREDIENT_TERMS.entries()]
     .filter(([term]) => !term.includes(' '))
     .map(([term, id]): [string, RecipeTarget] => [term, { kind: 'food', id }]),
@@ -476,6 +667,9 @@ const FUZZY_TERMS: readonly (readonly [term: string, target: RecipeTarget])[] = 
 ];
 
 const MIN_FUZZY_LENGTH = 5;
+
+/** Real words one letter from a pot word: "bayam" (spinach) is not a mistyped "ayam". */
+const NOT_TYPOS: ReadonlySet<string> = new Set(['bayam', 'gulai', 'gulab']);
 
 /**
  * Words in the longest name or alias any lookup knows. A run of name words (tokenise's [a-z]+
@@ -795,23 +989,33 @@ function exactMatch(words: readonly string[], accept: (found: NameMatch, others:
   return undefined;
 }
 
+/** Whether a pot word may claim the whole line (see the note above NOTHING_WORDS). */
+function mayClaim(target: RecipeTarget, words: readonly string[], tokens: readonly string[]): boolean {
+  if (target.kind === 'zero') return isPlainNothing(words, tokens);
+  return !(target.kind === 'food' && target.id === POT_INGREDIENT_IDS.chicken && isChickenLiquid(tokens));
+}
+
 /**
  * The longest run of words that names something, leftmost first; then a one-letter typo of a
  * pot word. A dish from the general catalogue only counts when the other words just describe it.
  * With a bought amount ("1 ekor", "500 g", "1 tin") a raw pot ingredient on the line wins over a
  * cooked dish or the spice allowance ("Kari ayam 1 ekor ayam" is the chicken).
  */
-function matchName(words: readonly string[], boughtAmount = false): NameMatch | undefined {
+function matchName(words: readonly string[], boughtAmount = false, tokens: readonly string[] = words): NameMatch | undefined {
+  const claims = (found: NameMatch) => mayClaim(found.target, words, tokens);
   if (boughtAmount) {
-    const raw = exactMatch(words, (found) => !found.general && !isAromatics(found.target));
+    const raw = exactMatch(words, (found) => !found.general && !isAromatics(found.target) && claims(found));
     if (raw) return raw;
   }
-  const exact = exactMatch(words, (found, others) => !found.general || others.every((w) => DESCRIPTORS.has(w) || CONNECTORS.has(w)));
+  const exact = exactMatch(
+    words,
+    (found, others) => claims(found) && (!found.general || others.every((w) => DESCRIPTORS.has(w) || CONNECTORS.has(w))),
+  );
   if (exact) return exact;
   for (const word of words) {
-    if (word.length < MIN_FUZZY_LENGTH) continue;
+    if (word.length < MIN_FUZZY_LENGTH || NOT_TYPOS.has(word)) continue;
     const near = FUZZY_TERMS.find(([term]) => term.length >= 4 && editDistance(word, term, 1) <= 1);
-    if (near) return { target: near[1], general: false };
+    if (near && mayClaim(near[1], words, tokens)) return { target: near[1], general: false };
   }
   return undefined;
 }
@@ -935,6 +1139,42 @@ function guessMacros(kcal: number): Macros {
   });
 }
 
+const NO_MACROS: Macros = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+
+/** One tablespoon of oil in grams (the portion dictionary's density). */
+export const OIL_GRAMS_PER_TBSP = 13.5;
+
+/** The most one ingredient row can weigh: anything above is a slip of the finger. */
+export const MAX_INGREDIENT_GRAMS = 100_000;
+
+/**
+ * A weight-based row's macros: per100g × grams ÷ 100, rounded like every recipe figure (whole
+ * kcal, tenths of a gram). Zero while the weight is unknown.
+ */
+export function weighedMacros(per100g: Macros, grams: number | undefined): Macros {
+  if (grams === undefined || !Number.isFinite(grams) || grams <= 0) return { ...NO_MACROS };
+  return roundMacros(scaleMacros(per100g, grams / 100));
+}
+
+/** A weight as a weighed row's amount: "900 g", "1,200 g", "7.5 g". */
+export function weightText(grams: number): string {
+  return `${grams < 10 ? String(round1(grams)) : fmtInt(grams)} g`;
+}
+
+/** The row without anything that depends on a weight. */
+function withoutWeight<T extends PotIngredient>(ingredient: T): T {
+  const next = { ...ingredient };
+  delete next.grams;
+  delete next.per100g;
+  delete next.gramsFrom;
+  return next;
+}
+
+/** Whether this is the one allowance for a pot's spices, onion and garlic: a flavour, with no weight to speak of. */
+export function isSpiceAllowance(ingredient: Pick<PotIngredient, 'name'>): boolean {
+  return ingredient.name === RECIPE_NAMES[POT_INGREDIENT_IDS.aromatics];
+}
+
 /** One serving spoon of oil, from the catalogue's Cooking oil (480 kcal for 4 tbsp). */
 function oilPerTbsp(): Macros {
   const oil = byId(POT_INGREDIENT_IDS.oil);
@@ -981,7 +1221,29 @@ export function oilTbsp(ingredient: Pick<PotIngredient, 'amount' | 'isOil'>): nu
   return line.quantity;
 }
 
-type Estimate = Omit<PotIngredient, 'id'> & { target?: RecipeTarget };
+/** A line's weight and per-100 g values, set only where the weight is reliably known. */
+interface Weighed {
+  grams: number;
+  per100g: Macros;
+}
+
+type Estimate = Omit<PotIngredient, 'id' | 'grams' | 'per100g' | 'gramsFrom'> & { target?: RecipeTarget; weighed?: Weighed };
+
+/** The typed weight of a line in grams: only grams and kilograms say it outright. */
+function typedGrams(line: RecipeLine): number | undefined {
+  if (line.quantity === undefined || (line.unit !== 'g' && line.unit !== 'kg')) return undefined;
+  return gramsFor(line.quantity, line.unit, 1);
+}
+
+/** `weighed` for a line whose grams are known and within reason, else nothing. */
+function weighedFor(grams: number | undefined, per100g: Macros): { weighed?: Weighed } {
+  return grams !== undefined && grams > 0 && grams <= MAX_INGREDIENT_GRAMS ? { weighed: { grams, per100g: { ...per100g } } } : {};
+}
+
+function groupFor(words: readonly string[]): { group?: IngredientGroup } {
+  const group = NAME_GROUPS.get(words.filter((w) => !CONNECTORS.has(w)).join(' '));
+  return group ? { group } : {};
+}
 
 /** A raw ingredient by weight, volume (its own density), pack or piece. */
 function rawEstimate(raw: RawIngredient, line: RecipeLine, target: RecipeTarget): Estimate {
@@ -992,12 +1254,16 @@ function rawEstimate(raw: RawIngredient, line: RecipeLine, target: RecipeTarget)
   else if (COUNT_UNITS.has(unit)) grams = quantity * raw.pieceG;
   else grams = gramsFor(quantity, unit, raw.density) ?? quantity * raw.pieceG;
   const label = raw.labels?.[unit] ?? UNIT_LABEL[unit];
+  // Pieces and packs vary: only a typed weight (or a cup of raw rice) is a weight to rely on.
+  const known = typedGrams(line) ?? (raw.cupIsWeight && line.quantity !== undefined && unit === 'cup' ? grams : undefined);
   return {
     name: raw.name,
     amount: `${quantityText(quantity)} ${label}`,
     macros: roundMacros(scaleMacros(raw.per100g, grams / 100)),
     source: 'catalogue',
     target,
+    group: raw.group,
+    ...weighedFor(known, raw.per100g),
   };
 }
 
@@ -1021,16 +1287,28 @@ function chickenPieces(item: CatalogueItem, line: RecipeLine, cut: { label: stri
     macros: roundMacros(scaleMacros(reference.macros, grams / reference.grams)),
     source: item.source,
     target,
+    group: 'meat',
   };
 }
 
-function estimateLine(line: RecipeLine): Estimate | undefined {
+/** The raw ingredient only a cook reads, when the line's whole name is one of its terms ("2 cups rice"). */
+function cookTargetFor(words: readonly string[]): NameMatch | undefined {
+  const id = COOK_TERMS.get(normaliseName(words.filter((w) => !CONNECTORS.has(w)).join(' ')));
+  return id ? { target: { kind: 'raw', id }, general: false } : undefined;
+}
+
+function oilPer100g(): Macros {
+  return scaleMacros(oilPerTbsp(), 100 / OIL_GRAMS_PER_TBSP);
+}
+
+function estimateLine(line: RecipeLine, cook = false): Estimate | undefined {
   const words = line.nameTokens.filter((t) => !/^\d/.test(t));
   if (isPrepOnly(words)) return undefined;
   const cut = chickenCutIn(words);
   const match: NameMatch | undefined = cut
     ? { target: { kind: 'food', id: POT_INGREDIENT_IDS.chicken }, general: false }
-    : matchName(words, line.unit !== undefined && RAW_UNITS.has(line.unit));
+    : ((cook ? cookTargetFor(words) : undefined) ??
+      matchName(words, line.unit !== undefined && RAW_UNITS.has(line.unit), tokenise(line.text)));
   const target = match?.target;
   const typedName = sentenceCase(words.join(' '));
   const quantity = line.quantity ?? 1;
@@ -1049,16 +1327,24 @@ function estimateLine(line: RecipeLine): Estimate | undefined {
       amount: line.quantity === undefined ? '' : amountText(quantity, line.unit),
       macros: guessMacros(Math.min(GUESS_KCAL_MAX, Math.round(kcal))),
       source: 'aiGuess',
+      roughGuess: true,
+      ...groupFor(words),
+      ...weighedFor(typedGrams(line), guessMacros(GUESS_KCAL_PER_G * 100)),
     };
   }
 
   if (target.kind === 'zero') {
+    // Water's volume is its weight; salt and ice only weigh what's typed in grams.
+    const measured = line.unit === 'g' || line.unit === 'kg' || line.unit === 'ml' || line.unit === 'l' || line.unit === 'cup';
+    const grams = target.name === 'Air' && line.quantity !== undefined && measured ? gramsFor(line.quantity, line.unit, 1) : typedGrams(line);
     return {
       name: target.name,
       amount: line.quantity === undefined ? '' : amountText(quantity, line.unit),
-      macros: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+      macros: { ...NO_MACROS },
       source: 'catalogue',
       target,
+      group: target.name === 'Garam' ? 'other' : 'liquid',
+      ...weighedFor(grams, NO_MACROS),
     };
   }
 
@@ -1079,12 +1365,23 @@ function estimateLine(line: RecipeLine): Estimate | undefined {
     if (pieces) return pieces;
   }
   if (item.id === POT_INGREDIENT_IDS.oil) {
-    const oil = oilIngredient(oilTbspFor(line), '');
-    return { name: oil.name, amount: oil.amount, macros: oil.macros, source: oil.source, isOil: true, target };
+    const tbsp = oilTbspFor(line);
+    const oil = oilIngredient(tbsp, '');
+    return {
+      name: oil.name,
+      amount: oil.amount,
+      macros: oil.macros,
+      source: oil.source,
+      isOil: true,
+      target,
+      group: 'oil',
+      // "Minyak" with no amount is an assumed 4 tbsp: not a weight anyone gave.
+      ...weighedFor(line.quantity === undefined ? undefined : tbsp * OIL_GRAMS_PER_TBSP, oilPer100g()),
+    };
   }
   if (item.id === POT_INGREDIENT_IDS.aromatics) {
     // One allowance for the pot's spices, onion and garlic, however they're listed.
-    return { name, amount: line.text, macros: roundMacros(defaultVariantOf(item).macros), source, target };
+    return { name, amount: line.text, macros: roundMacros(defaultVariantOf(item).macros), source, target, group: 'other' };
   }
 
   const unit = line.unit ?? impliedUnit(item);
@@ -1092,17 +1389,43 @@ function estimateLine(line: RecipeLine): Estimate | undefined {
   const grams = gramsFor(quantity, unit, density, item.id);
   const reference = referenceOf(item);
   const one = oneUnitOf(item);
-  let macros: Macros;
-  if (grams !== undefined && reference) macros = scaleMacros(reference.macros, grams / reference.grams);
-  else if (grams !== undefined && one.grams) macros = scaleMacros(one.macros, grams / one.grams);
-  else macros = scaleMacros(one.macros, quantity);
-
-  return { name, amount: amountText(quantity, unit, item), macros: roundMacros(macros), source, target };
+  const per = reference ?? (one.grams ? { macros: one.macros, grams: one.grams } : undefined);
+  const group = FOOD_GROUPS[item.id];
+  const described = { name, amount: amountText(quantity, unit, item), target, ...(group ? { group } : groupFor(words)) };
+  if (grams !== undefined && per) {
+    return {
+      ...described,
+      macros: roundMacros(scaleMacros(per.macros, grams / per.grams)),
+      source,
+      ...weighedFor(typedGrams(line), scaleMacros(per.macros, 100 / per.grams)),
+    };
+  }
+  // A weight or volume of a dish with no known portion weight: "300 g" must not read as 300 portions.
+  if (grams !== undefined && (unit === 'g' || unit === 'kg' || unit === 'ml' || unit === 'l')) {
+    return {
+      ...described,
+      macros: guessMacros(Math.min(GUESS_KCAL_MAX, Math.round(grams * GUESS_KCAL_PER_G))),
+      source: 'aiGuess',
+      roughGuess: true,
+      ...weighedFor(typedGrams(line), guessMacros(GUESS_KCAL_PER_G * 100)),
+    };
+  }
+  return { ...described, macros: roundMacros(scaleMacros(one.macros, quantity)), source };
 }
 
-function toIngredient(estimate: Estimate, id: string): PotIngredient {
+function toIngredient(estimate: Estimate, id: string, weights = false): PotIngredient {
   const ingredient: PotIngredient = { id, name: estimate.name, amount: estimate.amount, macros: estimate.macros, source: estimate.source };
   if (estimate.isOil) ingredient.isOil = true;
+  if (!weights) return ingredient;
+  if (estimate.group) ingredient.group = estimate.group;
+  if (estimate.roughGuess) ingredient.roughGuess = true;
+  if (estimate.weighed) {
+    const grams = round1(estimate.weighed.grams);
+    ingredient.grams = grams;
+    ingredient.per100g = { ...estimate.weighed.per100g };
+    ingredient.gramsFrom = 'typed';
+    ingredient.macros = weighedMacros(ingredient.per100g, grams);
+  }
   return ingredient;
 }
 
@@ -1115,6 +1438,11 @@ export interface SplitOptions {
   makeId?: (index: number) => string;
   /** The pot's name: a first line that only repeats it is a title, not an ingredient. */
   title?: string;
+  /**
+   * Cooking a meal: also give rows their grams, per100g and group where reliably known, and read
+   * raw rice and dhal as the raw foods.
+   */
+  weights?: boolean;
 }
 
 function sameTarget(a: RecipeTarget, b: RecipeTarget): boolean {
@@ -1160,6 +1488,8 @@ export function splitRecipe(text: string, opts: SplitOptions = {}): PotIngredien
     const makeId = opts.makeId ?? ((index: number) => `ing-${index + 1}`);
     const rows: Estimate[] = [];
     let oilTbspTotal: number | undefined;
+    // The merged oil line has a weight only when every oil line gave an amount.
+    let oilAmountsGiven = true;
     let aromatics: Estimate | undefined;
 
     const lines = splitRecipeLines(typeof text === 'string' ? text : '').map(parseRecipeLine);
@@ -1167,9 +1497,10 @@ export function splitRecipe(text: string, opts: SplitOptions = {}): PotIngredien
     const body = first && isTitleLine(first, rest, opts.title) ? rest : lines;
 
     for (const line of body) {
-      const estimate = estimateLine(line);
+      const estimate = estimateLine(line, opts.weights);
       if (!estimate) continue;
       if (estimate.isOil) {
+        if (line.quantity === undefined) oilAmountsGiven = false;
         oilTbspTotal = (oilTbspTotal ?? 0) + (oilTbsp(estimate) ?? DEFAULT_OIL_TBSP);
         continue;
       }
@@ -1183,55 +1514,168 @@ export function splitRecipe(text: string, opts: SplitOptions = {}): PotIngredien
       rows.push(estimate);
     }
 
-    const ingredients = rows.map((row, index) => toIngredient(row, makeId(index)));
-    if (oilTbspTotal !== undefined) ingredients.push(oilIngredient(oilTbspTotal, makeId(ingredients.length)));
+    const ingredients = rows.map((row, index) => toIngredient(row, makeId(index), opts.weights));
+    if (oilTbspTotal !== undefined) {
+      const oil = oilIngredient(oilTbspTotal, makeId(ingredients.length));
+      if (opts.weights) {
+        const weighed = oilAmountsGiven ? weighedFor(oilTbspTotal * OIL_GRAMS_PER_TBSP, oilPer100g()) : {};
+        ingredients.push(toIngredient({ ...oil, group: 'oil', ...weighed }, oil.id, true));
+      } else {
+        ingredients.push(oil);
+      }
+    }
     return ingredients;
   } catch {
     return [];
   }
 }
 
+/** Words that only soften a typed weight ("about 500 g", "lebih kurang 1 kg"). */
+const ROUGHLY_WORDS: ReadonlySet<string> = new Set(['about', 'around', 'approx', 'roughly', 'lebih', 'kurang', 'dalam', 'agak']);
+
+/** A row as readTypedWeight needs it; `packGrams` is only on a cook's rows. */
+type WeighedRow = PotIngredient & { packGrams?: number };
+
+/**
+ * The weight an amount typed on a weight-based row means, in grams, with the amount text to keep.
+ * A bare number is grams (tablespoons on an oil row counted in spoons); a bare fraction is a share
+ * of the pack. Undefined when the text isn't a weight ("5 biji"). `row` supplies what the units
+ * mean: spoons only for oil, cups only for raw rice and liquids.
+ */
+function readTypedWeight(row: WeighedRow, amount: string): { grams: number; amount: string } | undefined {
+  const text = amount.replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2');
+  const line = parseRecipeLine(text);
+  const quantity = line.quantity;
+  if (quantity === undefined || !(quantity > 0)) return undefined;
+  const own = new Set(parseRecipeLine(row.name).nameTokens);
+  // Anything else on the line ("2 x 500 g", "500 g left over") makes the weight unclear.
+  if (line.nameTokens.some((t) => !ROUGHLY_WORDS.has(t) && !own.has(t) && !FILLERS.has(t))) return undefined;
+
+  const isOil = row.isOil === true || row.group === 'oil';
+  const spoons = (tbsp: number) => ({ grams: tbsp * OIL_GRAMS_PER_TBSP, amount: `${quantityText(tbsp)} tbsp` });
+  const plain = (grams: number) => ({ grams, amount: weightText(grams) });
+  switch (line.unit) {
+    case 'g':
+    case 'kg':
+      return plain(gramsFor(quantity, line.unit, 1) ?? 0);
+    case 'ml':
+    case 'l':
+      return plain(gramsFor(quantity, line.unit, isOil ? OIL_GRAMS_PER_TBSP / TBSP_ML : 1) ?? 0);
+    case 'tbsp':
+      return isOil ? spoons(quantity) : undefined;
+    case 'tsp':
+      return isOil ? spoons(quantity / 3) : undefined;
+    case 'cup':
+      if (row.group === 'rawGrain') return plain(quantity * RICE_CUP_GRAMS);
+      return row.group === 'liquid' ? plain(quantity * CUP_ML) : undefined;
+    case undefined:
+      if (isOil && /tbsp|sudu/i.test(row.amount)) return spoons(quantity);
+      // "½" or "half" is never half a gram: it's half the pack, when there is one.
+      if (quantity <= 1) return row.packGrams ? plain(quantity * row.packGrams) : undefined;
+      return plain(quantity);
+    default:
+      return undefined;
+  }
+}
+
+/** The row once its figure is no longer the reader's placeholder. */
+function known<T extends PotIngredient>(ingredient: T): T {
+  const next = { ...ingredient };
+  delete next.roughGuess;
+  return next;
+}
+
+/**
+ * A weight-based row after its amount text changed: it rescales from its own per100g, so a label
+ * or a correction holds. An empty amount leaves it waiting for a weight. Text that isn't a weight
+ * ("1 ekor") is read by the catalogue when the row's values were only the catalogue's or a guess,
+ * and the row stops being weight-based; otherwise it waits for a weight. Old grams never stay.
+ */
+function reweighIngredient<T extends PotIngredient>(ingredient: T & { per100g: Macros }, amount: string): T {
+  const unknown = (): T => {
+    const next: T = { ...ingredient, amount, macros: { ...NO_MACROS } };
+    delete next.grams;
+    delete next.gramsFrom;
+    return next;
+  };
+  if (!amount) return unknown();
+  const typed = readTypedWeight(ingredient, amount);
+  if (typed) {
+    const grams = round1(typed.grams);
+    if (!(grams > 0) || grams > MAX_INGREDIENT_GRAMS) return unknown();
+    return { ...ingredient, amount: typed.amount, grams, gramsFrom: 'typed', macros: weighedMacros(ingredient.per100g, grams) };
+  }
+  if (ingredient.source === 'aiGuess' || ingredient.source === 'catalogue') {
+    const estimate = estimateLine(parseRecipeLine(`${amount} ${ingredient.name}`));
+    if (estimate && estimate.source !== 'aiGuess' && !isSpiceAllowance(estimate)) {
+      return known({ ...withoutWeight<T>(ingredient), amount, macros: estimate.macros, source: estimate.source });
+    }
+  }
+  return unknown();
+}
+
 /**
  * Re-reads an ingredient after its amount was edited ("half ekor", "5 biji"), keeping its id,
- * name and oil flag. A line the catalogue can't read keeps its kcal unless it was a guess.
+ * name and oil flag. A weight-based row rescales from its per100g (reweighIngredient). For the
+ * rest, a line the catalogue can't read keeps its kcal unless it was a guess, and any weight is
+ * dropped: the new text no longer says it.
  */
-export function reestimateIngredient(ingredient: PotIngredient, amount: string): PotIngredient {
+export function reestimateIngredient<T extends PotIngredient>(ingredient: T, amount: string): T {
   try {
     const trimmed = amount.trim();
+    if (ingredient.per100g) return reweighIngredient<T>({ ...ingredient, per100g: ingredient.per100g }, trimmed);
+    const bare = withoutWeight<T>(ingredient);
     if (ingredient.isOil) {
       const tbsp = oilTbspFor(parseRecipeLine(`${trimmed} oil`));
-      return { ...oilIngredient(tbsp, ingredient.id), name: ingredient.name };
+      return known({ ...bare, ...oilIngredient(tbsp, ingredient.id), name: ingredient.name });
     }
     const estimate = estimateLine(parseRecipeLine(`${trimmed} ${ingredient.name}`));
     if (!estimate || (estimate.source === 'aiGuess' && ingredient.source !== 'aiGuess')) {
-      return { ...ingredient, amount: trimmed };
+      return { ...bare, amount: trimmed };
     }
     if (estimate.target?.kind === 'food' && estimate.target.id === POT_INGREDIENT_IDS.aromatics) {
-      return { ...ingredient, amount: trimmed };
+      return { ...bare, amount: trimmed };
     }
-    const next: PotIngredient = { ...ingredient, amount: trimmed, macros: estimate.macros, source: estimate.source };
-    return next;
+    const next: T = { ...bare, amount: trimmed, macros: estimate.macros, source: estimate.source };
+    return estimate.roughGuess ? next : known(next);
   } catch {
-    return { ...ingredient, amount };
+    return { ...withoutWeight<T>(ingredient), amount };
   }
 }
 
 /** Reads one typed line as a new ingredient ("+ Add ingredient"); undefined when there's no name in it. */
-export function ingredientFromText(text: string, id: string): PotIngredient | undefined {
+export function ingredientFromText(text: string, id: string, opts: Pick<SplitOptions, 'weights'> = {}): PotIngredient | undefined {
   try {
-    const estimate = estimateLine(parseRecipeLine(text));
-    return estimate ? toIngredient(estimate, id) : undefined;
+    const estimate = estimateLine(parseRecipeLine(text), opts.weights);
+    return estimate ? toIngredient(estimate, id, opts.weights) : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** Sets an ingredient's kcal by hand: macros scale to match, and it's tagged as your correction. */
-export function withIngredientKcal(ingredient: PotIngredient, kcal: number): PotIngredient {
+/**
+ * Sets an ingredient's kcal by hand: macros scale to match, and it's tagged as your correction.
+ * On a weight-based row the per-100 g values change with it, so a later weight change keeps the
+ * correction. A row still waiting for its weight has nothing to hang per-100 g values on: the
+ * kcal becomes the row's own figure and it stops being weight-based.
+ */
+export function withIngredientKcal<T extends PotIngredient>(ingredient: T, kcal: number): T {
   const target = Number.isFinite(kcal) ? Math.max(0, Math.round(kcal)) : ingredient.macros.kcal;
-  const macros =
-    ingredient.macros.kcal > 0 ? roundMacros(scaleMacros(ingredient.macros, target / ingredient.macros.kcal)) : guessMacros(target);
-  return { ...ingredient, macros: { ...macros, kcal: target }, source: 'yourCorrection' };
+  /** `from` scaled so its kcal is the target; a guess's split when it has no kcal to scale from. */
+  const toTarget = (from: Macros): Macros => ({
+    ...(from.kcal > 0 ? scaleMacros(from, target / from.kcal) : guessMacros(target)),
+    kcal: target,
+  });
+  const { per100g, grams } = ingredient;
+  if (per100g && grams !== undefined && grams > 0) {
+    // Unrounded, so the figure typed comes back exactly at this weight and scales fairly to others.
+    const next = scaleMacros(toTarget(scaleMacros(per100g, grams / 100)), 100 / grams);
+    return known({ ...ingredient, per100g: next, macros: weighedMacros(next, grams), source: 'yourCorrection' });
+  }
+  if (per100g) {
+    return known({ ...withoutWeight<T>(ingredient), macros: roundMacros(toTarget(per100g)), source: 'yourCorrection' });
+  }
+  return known({ ...ingredient, macros: roundMacros(toTarget(ingredient.macros)), source: 'yourCorrection' });
 }
 
 /** The whole pot. */

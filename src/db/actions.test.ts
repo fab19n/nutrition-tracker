@@ -5,10 +5,11 @@ import { isDemoClock, setDemoClock } from '@/domain/clock';
 import { logicalDayOf } from '@/domain/day';
 import { mealMacros } from '@/domain/meal';
 import { dailyTargetFor, startingMaintenance } from '@/domain/targets';
-import type { MealItem } from '@/domain/types';
+import type { MealItem, MealLog, PotLink } from '@/domain/types';
 import type { ReviewDraft } from '@/state/ui';
 import { createActions, defaultMealName, mealNameFromText, type Actions, type SetupInput } from './actions';
 import { recordUpload } from './driveQueue';
+import { potLinksOf } from './potLinks';
 import { getCheckIn, getDaySummary, getWeekBudget } from './selectors';
 
 let db: KiraMakanDb;
@@ -31,6 +32,12 @@ function item(id: string, name: string, kcal: number, extra: Partial<MealItem> =
 
 function draft(items: MealItem[], meta: Partial<ReviewDraft['meta']> = {}): ReviewDraft {
   return { flow: 'text', title: 'Check your meal', items, meta: { method: 'text', ...meta } };
+}
+
+/** Where a meal's pot servings came from, without the item ids. */
+function linksOf(meal: MealLog | undefined): PotLink[] {
+  if (!meal) throw new Error('No meal');
+  return potLinksOf(meal).map(({ potId, servings }) => ({ potId, servings }));
 }
 
 /** 8:30pm MYT on the demo Friday. */
@@ -303,7 +310,7 @@ describe('with the demo world', () => {
     // "Log 1" with half a serving left: the meal records the half the pot gave.
     const { meal, pot } = await actions.logPotServing(POT, 1, { eatenAt: DINNER_AT });
     expect(meal.items[0]?.quantity).toBe(0.5);
-    expect(meal.fromPot).toEqual({ potId: POT, servings: 0.5 });
+    expect(linksOf(meal)).toEqual([{ potId: POT, servings: 0.5 }]);
     expect(Math.round(mealMacros(meal).kcal)).toBe(Math.round(perServing / 2));
     expect(pot.servingsLeft).toBe(0);
 
@@ -321,8 +328,10 @@ describe('with the demo world', () => {
 
     it('links a pot serving to its pot', async () => {
       const { meal } = await actions.logPotServing(POT, 0.5, { eatenAt: DINNER_AT });
-      expect(meal.fromPot).toEqual({ potId: POT, servings: 0.5 });
-      expect((await db.meals.get(meal.id))?.fromPot).toEqual({ potId: POT, servings: 0.5 });
+      expect(meal.items[0]?.fromPot).toEqual({ potId: POT, servings: 0.5 });
+      expect((await db.meals.get(meal.id))?.items[0]?.fromPot).toEqual({ potId: POT, servings: 0.5 });
+      // A single serving too: nothing writes the old meal-level link any more.
+      expect(meal).not.toHaveProperty('fromPot');
     });
 
     it('deleting a pot serving puts it back in the pot, and the undo takes it again', async () => {
@@ -362,7 +371,7 @@ describe('with the demo world', () => {
       expect(await left()).toBe(2.5);
 
       const copy = await actions.duplicateMeal(meal.id);
-      expect(copy?.fromPot).toEqual({ potId: POT, servings: 0.5 });
+      expect(linksOf(copy)).toEqual([{ potId: POT, servings: 0.5 }]);
       expect(await left()).toBe(2);
 
       await actions.deleteMeal(copy!.id);
@@ -374,24 +383,24 @@ describe('with the demo world', () => {
       expect(await left()).toBe(1);
       await db.pots.update(POT, { servingsLeft: 0.5 });
       const partial = await actions.duplicateMeal(meal.id);
-      expect(partial?.fromPot).toEqual({ potId: POT, servings: 0.5 });
+      expect(linksOf(partial)).toEqual([{ potId: POT, servings: 0.5 }]);
       expect(await left()).toBe(0);
 
       // Finished: the copy is a plain meal, still logged.
       const fromEmpty = await actions.duplicateMeal(meal.id);
       expect(fromEmpty).toBeDefined();
-      expect(fromEmpty?.fromPot).toBeUndefined();
+      expect(linksOf(fromEmpty)).toEqual([]);
       expect(await left()).toBe(0);
 
       // Cleared (past its day): no servings taken.
       await db.pots.update(POT, { servingsLeft: 3, expiresOn: YESTERDAY });
-      expect((await actions.duplicateMeal(meal.id))?.fromPot).toBeUndefined();
+      expect(linksOf(await actions.duplicateMeal(meal.id))).toEqual([]);
       expect(await left()).toBe(3);
 
       // Deleted pot: duplicate and delete still work and touch nothing.
       await db.pots.delete(POT);
       const orphan = await actions.duplicateMeal(meal.id);
-      expect(orphan?.fromPot).toBeUndefined();
+      expect(linksOf(orphan)).toEqual([]);
       const undo = await actions.deleteMeal(meal.id);
       expect(await db.pots.get(POT)).toBeUndefined();
       await undo();
@@ -399,10 +408,10 @@ describe('with the demo world', () => {
     });
 
     it("leaves the pot alone for pot meals with no link (the demo's earlier kari ayam dinners)", async () => {
-      const older = (await db.meals.toArray()).find((m) => m.method === 'pot' && !m.fromPot);
+      const older = (await db.meals.toArray()).find((m) => m.method === 'pot' && potLinksOf(m).length === 0);
       expect(older).toBeDefined();
       const copy = await actions.duplicateMeal(older!.id);
-      expect(copy?.fromPot).toBeUndefined();
+      expect(linksOf(copy)).toEqual([]);
       expect(await left()).toBe(DEMO_EXPECTED.pot.servingsLeft);
       await actions.deleteMeal(older!.id);
       expect(await left()).toBe(DEMO_EXPECTED.pot.servingsLeft);

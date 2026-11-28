@@ -195,7 +195,10 @@ describe('S10 Estimating', () => {
 });
 
 /** What the service returns when the AI was asked and the call didn't come back: a pending placeholder. */
-function failedCall(reason: 'timeout' | 'network' | 'http' | 'badResponse' | 'offline' | 'notSignedIn', name = 'Meal from photo'): EstimateResult {
+function failedCall(
+  reason: 'timeout' | 'network' | 'http' | 'badResponse' | 'rateLimited' | 'outdatedServer' | 'offline' | 'notSignedIn',
+  name = 'Meal from photo',
+): EstimateResult {
   return {
     items: [{ id: 'p1', name, unitMacros: { kcal: 500, proteinG: 20, carbsG: 60, fatG: 18 }, quantity: 1, uncertainty: 0.4, source: 'aiGuess', pendingEstimate: true }],
     questions: [],
@@ -210,10 +213,12 @@ const WHY = {
   network: "Couldn't reach the estimator.",
   http: 'The estimator had a problem.',
   badResponse: "The estimator's answer couldn't be read.",
+  rateLimited: "You've reached the hourly limit for AI estimates. It works again a little later.",
+  outdatedServer: 'The estimator needs updating before it can read this.',
 } as const;
 
 describe('S47 estimate failed', () => {
-  it.each(['timeout', 'network', 'http', 'badResponse'] as const)(
+  it.each(['timeout', 'network', 'http', 'badResponse', 'rateLimited', 'outdatedServer'] as const)(
     'offers try again, not a "Meal from photo", when the AI call for a photo failed (%s)',
     async (reason) => {
       const user = userEvent.setup();
@@ -256,6 +261,46 @@ describe('S47 estimate failed', () => {
 
     expect(await screen.findByRole('heading', { name: 'Check your meal' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'More for Meal from photo' })).toBeInTheDocument();
+  });
+
+  /** The endpoint's hourly limit, as the real client and service meet it. */
+  function limitedFetch() {
+    return vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ code: 'rateLimited' }), { status: 429, headers: { 'Retry-After': '720' } }),
+    );
+  }
+
+  it('says a photo hit the hourly limit when the endpoint answers 429', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:meal-photo');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    deployed('user-jwt');
+    const fetchSpy = limitedFetch();
+    vi.stubGlobal('fetch', fetchSpy);
+    // The real service and client, given a real Blob: the stored test photo isn't one after
+    // fake-indexeddb's clone, so it can't go into a multipart body.
+    const actual = await vi.importActual<typeof import('@/estimate/service')>('@/estimate/service');
+    override.estimate = (req, ctx, opts) => actual.estimateMeal({ ...req, photo: new Blob(['jpeg'], { type: 'image/jpeg' }) }, ctx, opts);
+    const photoId = await storePhoto(db, new Blob(['jpeg'], { type: 'image/jpeg' }), new Blob(['jpg'], { type: 'image/jpeg' }));
+    useUiStore.getState().setReviewDraft(photoDraft(photoId, '', context()));
+    renderLogRoutes(PATHS.estimating);
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(WHY.rateLimited)).toBeInTheDocument();
+    expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useUiStore.getState().reviewDraft?.meta.photoId).toBe(photoId);
+  });
+
+  it('still takes a typed meal to Review with the local guess when the endpoint answers 429', async () => {
+    deployed('user-jwt');
+    const fetchSpy = limitedFetch();
+    vi.stubGlobal('fetch', fetchSpy);
+    useUiStore.getState().setReviewDraft(textDraft('durian crepe', context()));
+    renderLogRoutes(PATHS.estimating);
+
+    expect(await screen.findByRole('heading', { name: 'Check your meal' })).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useUiStore.getState().reviewDraft?.items.map((i) => [i.name, i.source])).toEqual([['Durian crepe', 'aiGuess']]);
   });
 
   it('keeps a typed meal the AI could not reach as a rough guess on Review, as before', async () => {

@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PATHS } from '@/app/paths';
 import type { SessionState } from '@/auth/session';
+import { createCook, renameCook } from '@/cook/actions';
 import { loadDemoData, resetAll, syncDemoClock } from '@/db/actions';
 import { db } from '@/db/db';
 import { readLastBackupAt, readLastExport, writeLastBackupAt, writeLastExport } from '@/db/settings';
@@ -122,6 +123,17 @@ vi.mock('@/drive', async (importOriginal) => ({
     sync.order.push('forgetDriveToken');
   },
   prepareDrive: () => {},
+}));
+
+/** Records when Delete everything holds the cook photo queue still (src/cook/appQueue.ts). */
+vi.mock('@/cook/appQueue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/cook/appQueue')>()),
+  stopCookQueue: async () => {
+    sync.order.push('stopCookQueue');
+  },
+  resumeCookQueue: () => {
+    sync.order.push('resumeCookQueue');
+  },
 }));
 
 /** Stands in for the reminders engine (src/push/index.ts): the Reminders row's state, and forgetPush around leaving. */
@@ -621,6 +633,7 @@ describe('SettingsScreen Delete everything and the account', () => {
     expect(sync.order).toEqual([
       'stopSync',
       'stopDrive',
+      'stopCookQueue',
       'resetAll',
       'forgetPush',
       'signOut',
@@ -628,6 +641,7 @@ describe('SettingsScreen Delete everything and the account', () => {
       'forgetDriveToken',
       'resumeSync',
       'resumeDrive',
+      'resumeCookQueue',
     ]);
     // The wipe is this phone's alone: nothing queued for the account, nothing linked.
     expect(await db.syncOutbox.count()).toBe(0);
@@ -648,6 +662,71 @@ describe('SettingsScreen Delete everything and the account', () => {
     expect(dialog).toHaveAccessibleDescription(
       'Every meal, weigh-in, Place and goal on this device goes, and this device signs out. The copy in your account stays, ' +
         "so signing in again brings it back. 3 changes haven't synced and will be lost.",
+    );
+  });
+
+  /** A dish being cooked, named so it counts as open. */
+  async function cooking(name: string): Promise<void> {
+    const cook = await createCook();
+    await renameCook(cook.id, name);
+  }
+
+  it('warns that an unfinished dish is lost, and deletes it', async () => {
+    await ownDiary();
+    await cooking('Kari ayam');
+    const user = userEvent.setup();
+    renderSettings();
+
+    const row = await screen.findByRole('button', { name: /^Delete everything/ });
+    await user.click(row);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete everything?' });
+    await waitFor(() =>
+      expect(dialog).toHaveAccessibleDescription(
+        "Every meal, weigh-in, Place and goal on this phone goes, and it can't be undone. Export a backup first if you want a copy. " +
+          "1 unfinished dish you're cooking is only on this phone and will be lost.",
+      ),
+    );
+    await user.type(within(dialog).getByRole('textbox'), 'DELETE');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete everything' }));
+    expect(await screen.findByRole('heading', { name: 'Setup screen' })).toBeInTheDocument();
+    expect(await db.cooks.count()).toBe(0);
+  });
+
+  it('when linked, counts unfinished dishes as lost although the account keeps its copy', async () => {
+    deployed(SIGNED_IN);
+    await linkedPhone();
+    await cooking('Kari ayam');
+    await cooking('Sayur');
+    drive.current.state = { ...drive.base, configured: true, connected: true };
+    const user = userEvent.setup();
+    renderSettings();
+
+    const row = await screen.findByRole('button', { name: /^Delete everything/ });
+    await waitFor(() => expect(row).toHaveTextContent('The copy in your account stays.'));
+    await user.click(row);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete everything?' });
+    await waitFor(() =>
+      expect(dialog).toHaveAccessibleDescription(
+        'Every meal, weigh-in, Place and goal on this device goes, and this device signs out. The copy in your account stays, ' +
+          "so signing in again brings it back. 2 unfinished dishes you're cooking are only on this device and will be lost. " +
+          'Photos in your Google Drive stay there.',
+      ),
+    );
+  });
+
+  it('says nothing about a blank dish that was never filled', async () => {
+    await ownDiary();
+    await createCook();
+    const user = userEvent.setup();
+    renderSettings();
+
+    const row = await screen.findByRole('button', { name: /^Delete everything/ });
+    await act(async () => {
+      await db.cooks.count();
+    });
+    await user.click(row);
+    expect(await screen.findByRole('alertdialog', { name: 'Delete everything?' })).toHaveAccessibleDescription(
+      "Every meal, weigh-in, Place and goal on this phone goes, and it can't be undone. Export a backup first if you want a copy.",
     );
   });
 

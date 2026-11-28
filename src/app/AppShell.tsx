@@ -10,7 +10,7 @@ import { useSheet } from './navigation';
 import { useOnline } from './network';
 import { useNotificationOpens } from './notificationOpens';
 import { OfflineBanner } from './OfflineBanner';
-import { PATHS, type Tab } from './paths';
+import { PATHS } from './paths';
 import type { RouteHandle } from './routes';
 import { SheetHost } from './SheetHost';
 import { useProfileTheme } from './theme';
@@ -28,11 +28,11 @@ function isRouteHandle(handle: unknown): handle is RouteHandle {
   return typeof handle === 'object' && handle !== null && 'tab' in handle;
 }
 
-/** The deepest matched route's `{ tab }` handle: a tab shows the nav, false (or none) hides it. */
-function useActiveTab(): Tab | false {
+/** The deepest matched route's handle: its tab shows the nav, false (or none) hides it. */
+function useRouteHandle(): RouteHandle {
   const matches = useMatches();
   const handle = matches.findLast((m) => isRouteHandle(m.handle))?.handle;
-  return isRouteHandle(handle) ? handle.tab : false;
+  return isRouteHandle(handle) ? handle : { tab: false };
 }
 
 /** Setup (S01–S07) and the component gallery run without a profile. */
@@ -80,12 +80,12 @@ function ShellLayout() {
   useBackClosesLocalSheets();
   // A notification tapped while the app is open opens its screen here (decision §10.19).
   useNotificationOpens();
-  const tab = useActiveTab();
+  const { tab, ownOfflineNotice } = useRouteHandle();
   const online = useOnline();
   return (
     <div className={styles.app}>
       <main className={styles.main}>
-        <OfflineBanner offline={!online} />
+        <OfflineBanner offline={!online && !ownOfflineNotice} />
         <Outlet />
       </main>
       {tab ? <ShellNav active={tab} /> : null}

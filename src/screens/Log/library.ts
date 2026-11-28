@@ -19,10 +19,10 @@ export interface LibraryContext {
   usuals?: readonly Usual[];
 }
 
-/** Copies of saved items for a new meal: new ids, no audit trail or open state carried over. */
+/** Copies of saved items for a new meal: new ids, no audit trail, open state or pot link carried over. */
 export function freshItems(items: readonly MealItem[]): MealItem[] {
   return items.map((item) => {
-    const { original: _original, edited: _edited, question: _question, ...rest } = item;
+    const { original: _original, edited: _edited, question: _question, fromPot: _fromPot, ...rest } = item;
     return { ...rest, id: newItemId(), unitMacros: { ...item.unitMacros } };
   });
 }

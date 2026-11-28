@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { readSupabaseConfig } from '@/auth/supabase';
+import type { CookDraft, CookPhoto } from '@/cook/types';
 import type {
   DayRecord,
   Goal,
@@ -102,6 +103,15 @@ export const DRIVE_STORES = {
   driveMeta: 'id',
 } as const;
 
+/**
+ * Cooks in progress (Cook a meal): local only, never exported, never captured, cleared by every
+ * wipe. Their photos stay out of `photos`, where a restore prunes any photo no meal points to.
+ */
+export const COOK_STORES = {
+  cooks: 'id, updatedAt',
+  cookPhotos: 'id, cookId, status',
+} as const;
+
 export interface DbOptions {
   /** Record changes for sync. Off unless the app is deployed with Supabase. */
   capture?: () => boolean;
@@ -130,6 +140,8 @@ export class KiraMakanDb extends Dexie {
   declare syncMeta: Table<SyncMeta, 'sync'>;
   declare driveJobs: Table<DriveJob, string>;
   declare driveMeta: Table<DriveMeta, 'drive'>;
+  declare cooks: Table<CookDraft, Id>;
+  declare cookPhotos: Table<CookPhoto, Id>;
 
   constructor(name: string = DB_NAME, options: DbOptions = {}) {
     super(name);
@@ -137,6 +149,7 @@ export class KiraMakanDb extends Dexie {
     this.version(1).stores(SCHEMA_V1);
     this.version(2).stores(SYNC_STORES); // no upgrade function: existing rows are queued when the device links
     this.version(3).stores(DRIVE_STORES); // no upgrade function: existing photos are queued when the device connects
+    this.version(4).stores(COOK_STORES); // new empty tables
   }
 }
 

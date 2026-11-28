@@ -1,11 +1,14 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
+import NewPotRedirect from '@/screens/Pots/NewPotRedirect';
 import { AppShell, ShellError } from './AppShell';
 import { PATHS, type Tab } from './paths';
 
 /** Route handle read by AppShell: which tab is active, or false to hide the bottom nav (sub-screens). */
 export interface RouteHandle {
   tab: Tab | false;
+  /** The screen says itself what being offline means there, so the shell's offline banner stays away. */
+  ownOfflineNotice?: boolean;
 }
 
 const TodayScreen = lazy(() => import('@/screens/Today/TodayScreen'));
@@ -35,13 +38,14 @@ const PlacesScreen = lazy(() => import('@/screens/Places/PlacesScreen'));
 const PlaceDetailScreen = lazy(() => import('@/screens/Places/PlaceDetailScreen'));
 const UsualsScreen = lazy(() => import('@/screens/Usuals/UsualsScreen'));
 const PotsScreen = lazy(() => import('@/screens/Pots/PotsScreen'));
-const NewPotScreen = lazy(() => import('@/screens/Pots/NewPotScreen'));
 const PotDetailScreen = lazy(() => import('@/screens/Pots/PotDetailScreen'));
 const ActivityScreen = lazy(() => import('@/screens/Activity/ActivityScreen'));
 const LogWorkoutScreen = lazy(() => import('@/screens/Activity/LogWorkoutScreen'));
 const GoalsScreen = lazy(() => import('@/screens/Goals/GoalsScreen'));
 const NewGoalScreen = lazy(() => import('@/screens/Goals/NewGoalScreen'));
 const GoalDetailScreen = lazy(() => import('@/screens/Goals/GoalDetailScreen'));
+const CookScreen = lazy(() => import('@/screens/Cook/CookScreen'));
+const LogPotsScreen = lazy(() => import('@/screens/LogPots/LogPotsScreen'));
 const GalleryPage = lazy(() => import('@/dev/GalleryPage'));
 
 function page(Component: LazyExoticComponent<ComponentType>) {
@@ -80,7 +84,8 @@ export const routes: RouteObject[] = [
       { path: '/more/places/:id', element: page(PlaceDetailScreen), handle: tab(false) },
       { path: '/more/usuals', element: page(UsualsScreen), handle: tab(false) },
       { path: '/more/pots', element: page(PotsScreen), handle: tab(false) },
-      { path: '/more/pots/new', element: page(NewPotScreen), handle: tab(false) },
+      // Old links and history entries: pots are made by cooking a meal.
+      { path: '/more/pots/new', element: <NewPotRedirect />, handle: tab(false) },
       { path: '/more/pots/:id', element: page(PotDetailScreen), handle: tab(false) },
       { path: '/more/activity', element: page(ActivityScreen), handle: tab(false) },
       { path: '/more/activity/new', element: page(LogWorkoutScreen), handle: tab(false) },
@@ -91,6 +96,9 @@ export const routes: RouteObject[] = [
       { path: '/log/estimating', element: page(EstimatingScreen), handle: tab(false) },
       { path: '/log/review', element: page(ReviewScreen), handle: tab(false) },
       { path: '/log/plate', element: page(PlateScreen), handle: tab(false) },
+      { path: '/log/pots', element: page(LogPotsScreen), handle: tab(false) },
+      // '/cook/new' is a cook id to the screen: it makes a cook and moves on to its address.
+      { path: '/cook/:cookId', element: page(CookScreen), handle: { ...tab(false), ownOfflineNotice: true } satisfies RouteHandle },
       { path: '/ideas', element: page(IdeasScreen), handle: tab(false) },
       { path: '/setup/*', element: page(SetupFlow), handle: tab(false) },
       // Unknown paths go to Today (or to setup, via the shell, before the first run).

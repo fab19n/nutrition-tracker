@@ -39,6 +39,7 @@ src/
   components/
     ui/           Primitives: Button, Card, Chip/ChipGroup, Pill, Toggle, Segmented, SectionHeading  (done — reuse, don't fork)
     <Name>/       One folder per design component: <Name>.tsx + <Name>.module.css (+ <Name>.test.tsx when it has logic)
+  cook/           Cook a meal (§6.3): ingredient rules and cooked-weight maths, the cooks store, the photo queue, live hooks
   data/           Starter catalogue + portion dictionary (static TS data)
   db/             Dexie schema, repositories, actions, live-query hooks, seeds (demo + defaults), export
   domain/         Pure engine: types (done), clock, day, format, meal, targets, budget, trend, maintenance,
@@ -305,7 +306,7 @@ a "Your plan" card sits first on Insights. Wording stays neutral: being behind i
 
 ## 6. Data layer contracts (`src/db`)
 
-- `db.ts`: Dexie database `kira-makan`, version 3.
+- `db.ts`: Dexie database `kira-makan`, version 4.
   - Version 1, the data tables (`SCHEMA_V1`, primary key first):
     `profile ('id')`, `goals ('id, status')`, `goalVersions ('id, goalId, effectiveFrom')`, `goalPeriods ('id, goalId, from')`,
     `meals ('id, logicalDay, eatenAt, placeId, slot')`, `weights ('id, logicalDay, measuredAt')`, `workouts ('id, logicalDay')`,
@@ -315,13 +316,15 @@ a "Your plan" card sits first on Insights. Wording stays neutral: being behind i
   - Version 2 adds the sync bookkeeping (`SYNC_STORES`, §6.2), with no upgrade function: `syncOutbox ('[table+key], changedAt')`,
     `syncRevs ('[table+key]')`, `syncMeta ('id')` (one row, `id: 'sync'`). Row types are in `syncTypes.ts`.
   - Version 3 adds the Drive photo bookkeeping (`DRIVE_STORES`, local only): `driveJobs ('id, notBefore')`,
-    `driveMeta ('id')`, with no upgrade function; `db.tables` has 22. Row types are in `driveTypes.ts`.
-  - `SCHEMA_V1`, `TableName` and `TABLE_NAMES` list the 17 data tables only, so export and import never see the sync or
-    Drive tables. Every wipe (`clearAllTables`, setup, the demo load) clears `db.tables`, so the sync and Drive state go with the data.
+    `driveMeta ('id')`, with no upgrade function. Row types are in `driveTypes.ts`.
+  - Version 4 adds the cooks in progress (`COOK_STORES`, local only, §6.3): `cooks ('id, updatedAt')`,
+    `cookPhotos ('id, cookId, status')`, with no upgrade function; `db.tables` has 24. Row types are in `src/cook/types.ts`.
+  - `SCHEMA_V1`, `TableName` and `TABLE_NAMES` list the 17 data tables only, so export and import never see the sync,
+    Drive or cook tables. Every wipe (`clearAllTables`, setup, the demo load) clears `db.tables`, so the sync and Drive state go with the data.
   - `SYNC_TABLES` is every data table except `photos` (16): photos travel through Google Drive, and the meal carries the pointer. `createDb(name, { capture })` builds a database with capture
     off unless asked; the `db` singleton captures only when Supabase is configured.
 - `repo/*.ts`: plain async CRUD per table (no React).
-- `actions.ts`: user intents, each a transaction: `saveMeal(draft)`, `updateMeal(id, patch)`, `deleteMeal(id) → undo()`, `confirmDay(day, choice)`, `addWeight(kg, at?)`, `planMakanDay(day | null)`, `setWeeklyFocus(weekStart, focus)`, `addWorkout(...)`, `addBonus(...)`, `logPotServing(potId, servings)`, `completeSetup(input)`, `loadDemoData()`, `resetAll()`.
+- `actions.ts`: user intents, each a transaction: `saveMeal(draft)`, `updateMeal(id, patch)`, `deleteMeal(id) → undo()`, `confirmDay(day, choice)`, `addWeight(kg, at?)`, `planMakanDay(day | null)`, `setWeeklyFocus(weekStart, focus)`, `addWorkout(...)`, `addBonus(...)`, `logPotServing(potId, servings)`, `logPlate(input)` (§6.3), `completeSetup(input)`, `loadDemoData()`, `resetAll()`.
 - `hooks.ts`: live-query hooks for screens (see §6.1). Hooks combine Dexie data with the engine; screens never call the engine for budget maths directly.
 - `seed/defaults.ts`: goal templates (Cut, Festive maintain, Lean bulk, Pause) with timing rules and suggestion weights, plus the Custom preset (`presetFor(template)`, `NEW_GOAL_TEMPLATES` for S43).
 - `seed/demo.ts`: the design's sample world (design_handoff.md §9) anchored to the demo clock: week Mon 12 – Sun 18 Oct 2026, today Fri 16 Oct 7:10pm; last week 5–11 Oct for the weekly review; weights 3–16 Oct; Places, Usuals, the kari ayam pot, last week's futsal.
@@ -497,6 +500,26 @@ One user with a phone and a laptop. Each device's IndexedDB stays its working co
 - Tests drive the engine through `SyncEngineDeps` (a fake remote, session, timers and locks) and never call a live Supabase project. `fakeServer.ts` follows `sync.sql` and covers the same cases as `sync-selftest.sql`.
 - A server change ships as a new file to paste (`sync-002.sql`, …), mirrored in the fake server and the self-test. To change a function's arguments, drop the old signature first: `create or replace` with different arguments adds an overload.
 
+### 6.3 Cook a meal and pot links
+
+`design/cook-a-meal-spec.md` is the specification. One cook is one dish in one pot. Ingredients set the pot's total; the cooked photo only sets how many ways it's split, so no pot reading ever carries kcal.
+
+| File | Role |
+|---|---|
+| `src/cook/types.ts` | `CookDraft`, `CookIngredient`, `CookPhoto`, and why a photo failed. |
+| `src/cook/ingredients.ts`, `maths.ts`, `state.ts` | Pure: row questions (How much went in?, Check, Same one, or more?), splitting (a pack not answered for is shared out too), the oil row (derived, never stored; `askOilAgain` drops a tablespoon answer when an oil row joins a dish), the cooked-weight check (its factors are untested starting values), servings, what blocks saving, and when Set servings myself shows. `rowsFromRead` doesn't trust the prompt on whole supplies: a full oil bottle or a rice sack given a weight asks how much went in (`SUPPLY`, starting values). A share of a pack judged by eye or counted keeps `gramsFrom` (`packFrom`). |
+| `src/cook/cooks.ts`, `actions.ts`, `hooks.ts` | The store: every change is one transaction, and a change to something that has gone does nothing. `saveCookAsPotIn` writes the pot and deletes the cook and its photos in one transaction, so a double tap makes one pot. `actions.ts` binds the writes to the app database. |
+| `src/cook/queue.ts`, `appQueue.ts` | Reads waiting photos one at a time, oldest first, under the `kira-makan-cook` Web Lock. An answer goes to the cook the photo is in now, and is dropped when either has gone. Offline, signed out, AI off or not set up: photos wait. A 429 waits for `Retry-After`, stored on the photo. A refused or unreadable request fails that photo only; errors that would meet every photo fail one and pause the queue. An answer the database won't take has been paid for, so after three tries the photo fails as `notSaved` (and is skipped until you ask if even that can't be written). `useBootstrap` starts it; Delete everything stops it for the wipe. |
+| `src/estimate/cookTypes.ts`, `cookClient.ts` | The two photo reads (§7). `src/cook/endpoint.test.ts` runs a whole cook through them and the function's code. |
+
+- `cooks` and `cookPhotos` are local only: never captured for sync, never in a backup, kept by a restore, cleared by every wipe. Their photos never go in `photos`, where a restore prunes any photo no meal points to. Saving a cook deletes its photos.
+- A saved `Pot` has new optional fields: `cookedGrams` and `thumb` (a JPEG data URL of at most 16,000 characters), and on each ingredient `grams`, `per100g`, `gramsFrom`, `group` and `roughGuess`. A row with `per100g` is weight-based (macros are per100g × grams ÷ 100); an edit or a kcal correction keeps the two in step (`src/estimate/recipe.ts`). No new synced table and no `SYNC_PROTOCOL` bump.
+- `roughGuess` marks the offline reader's flat placeholder (a food it doesn't know): the cooking row says so, and a kcal correction clears it. A rename reads a row again only when its figure is the offline reader's guess (`applyIngredientEdit`); a row weighed from a photo or a label keeps its per-100 g values under the new name.
+- **Pot links are on the item:** `MealItem.fromPot = { potId, servings }` is what that item actually took, which can be less than its quantity. `MealLog.fromPot` is deprecated: never written, and read only through `src/db/potLinks.ts`, which puts it on the meal's pot item (an edit moves it there).
+- Delete returns every item's servings and its undo takes them again. Log again takes what pots still in the fridge have and drops the links it can't fill. Edit (`saveMeal`, `updateMeal`) matches items by id: a removed item returns its servings and a changed quantity moves the difference; `saveMeal`'s undo reverses it. Links are never taken from a draft. Anything that copies an item into something else (Usuals, Place orders, a new meal) strips the link (`withoutPotLink`).
+- `logPlate` (Make my plate) saves one meal from several pots plus extras; `someoneElseHadIn` (`src/db/pots.ts`) lowers a pot without logging a meal.
+- A device on an older version doesn't know item links, so update both devices (DEPLOY.md, "Updating later").
+
 ## 7. Estimation (`src/estimate`)
 
 ```ts
@@ -509,6 +532,8 @@ export interface Estimator { estimate(req: EstimateRequest, ctx: { place?: Place
 - `service.ts`: `getEstimator()` returns AI-with-local-fallback when an endpoint is configured (`VITE_ESTIMATE_URL`), else local.
 - Request body (as built): `{ text?, caption?, slot?, place?: { type, defaultVariants (catalogueId → variant index), oilLevel? }, candidates?: [{ catalogueId, selectedVariant?, quantity, source }] }`; photos go as multipart (`photo` + `request` JSON). Never the Place's name or location, never body stats.
 - Server: `supabase/functions/estimate/core.ts` (shared) → `index.ts` (Supabase Edge Function, Deno) and `server/devEstimatePlugin.ts` (POST `/api/estimate` on the Vite dev server when `ANTHROPIC_API_KEY` is set). Claude (`claude-sonnet-5-5`, chosen for cost; effort low for typed meals and medium for photos, structured output, server-side fallback, compact catalogue prompt sent uncached because meals are hours apart) looks first and writes what each item is, names it as seen (the catalogue never renames a dish), judges its weight in grams, and only identifies a catalogue id when the item really is that dish, plus portions and unknown items; macros for catalogue items come from the catalogue. Regenerate the function's catalogue with `npm run build:estimate-catalogue` whenever `src/data` changes.
+- Kinds: a request's `kind` is `meal` (the default; its request and answer are unchanged), `ingredient` or `pot` (Cook a meal; `supabase/functions/estimate/cook.ts` has both prompts, schemas, input clamping and output cleanup, and `runEstimate` dispatches). The two photo kinds don't send the meal catalogue, answer per-100 g values or cooked weights and never totals, and repeat their `kind`. The app's side is `cookClient.ts`: a 200 without the right `kind` comes from an older deployed function (`outdatedServer`), so deploy the function before the app. A 429 is `rateLimited` with `retryAfterSeconds`, for meals too.
+- One rate limit covers every kind: `ESTIMATES_PER_HOUR` = 60 per user (`auth.ts`), held in the function's memory.
 
 ## 8. Routes and sheets
 
@@ -534,9 +559,12 @@ export interface Estimator { estimate(req: EstimateRequest, ctx: { place?: Place
 | `/more/goals` | S41 Goals library |
 | `/more/goals/new` (`?template=`) | S43 New goal from template |
 | `/more/goals/:id` | S42 Goal detail / edit (S44 Switch is a sheet on it) |
+| `/more/pots/new` (`?recipe=`) | The old New pot address: redirects to `/cook/new`, keeping the query and router state |
 | `/log/estimating` | S10 Estimating |
 | `/log/review` | S11 Review |
 | `/log/plate` | S24 Plate builder |
+| `/log/pots` | Make my plate (§6.3) |
+| `/cook/:cookId` (`?step=check` or `serve`; `?recipe=` with `new`) | Cook a meal; `/cook/new` makes or picks up a cook and moves to its address |
 | `/ideas` | S36 Meal ideas |
 | `/setup/*` | S01–S07 |
 | `/dev` | Component gallery |
@@ -552,7 +580,12 @@ Sheets open over the current tab via the `?sheet=` search param: `log` (S09), `b
 - Sheet content files: `src/screens/sheets/{LogSheet,BudgetSheet,MakanSheet,CheckInSheet,EvidenceSheet}.tsx`. Each default-exports `({ close }) => content`; the shell wraps it in `BottomSheet` (check-in is not dismissible by scrim).
 - Screens render inside the shell's scroll column. They start with their TopBar/SubScreenHeader at the design's `padding: 4px 20px 0` (the shell adds the status-bar safe area). Tab screens leave `var(--content-pad-nav)` bottom padding; screens with a floating `RangeTotal` leave `var(--content-pad-footer)`.
 - Moving between logging steps uses the Zustand `reviewDraft` (`src/state/ui.ts`): set the draft, then navigate to `PATHS.review`. The draft's `backTo` says where Back goes.
-- Phase 2 screens (all `tab: false`, reached from More): `src/screens/Places/{PlacesScreen,PlaceDetailScreen}.tsx` (S21, S22 — `PATHS.places`, `PATHS.place(id)`), `src/screens/Usuals/UsualsScreen.tsx` (S23 — `PATHS.usuals`), `src/screens/Pots/{PotsScreen,NewPotScreen,PotDetailScreen}.tsx` (S26–S28 — `PATHS.pots`, `PATHS.potNew`, `PATHS.pot(id)`), `src/screens/Activity/{ActivityScreen,LogWorkoutScreen}.tsx` (S30, S29 — `PATHS.activity`, `PATHS.workoutNew`).
+- Phase 2 screens (all `tab: false`, reached from More): `src/screens/Places/{PlacesScreen,PlaceDetailScreen}.tsx` (S21, S22 — `PATHS.places`, `PATHS.place(id)`), `src/screens/Usuals/UsualsScreen.tsx` (S23 — `PATHS.usuals`), `src/screens/Pots/{PotsScreen,PotDetailScreen}.tsx` (S26, S28 — `PATHS.pots`, `PATHS.pot(id)`; S27 New pot is now Cook a meal, and `NewPotRedirect.tsx` answers `PATHS.potNew`), `src/screens/Activity/{ActivityScreen,LogWorkoutScreen}.tsx` (S30, S29 — `PATHS.activity`, `PATHS.workoutNew`).
+- Cook a meal (§6.3, `tab: false`; `design/cook-a-meal-spec.md` §3). Entry points: the Log sheet's **Cook a meal** / **Continue cooking** button, **New pot** (Pot sheet, More › Pots), **Cooking now** on More › Pots, and **Cook again** (`PATHS.cookNew` with `?recipe=<potId>`).
+  - `src/screens/Cook/CookScreen.tsx` is the shell: it makes the cook for `/cook/new` (replacing that entry), shows the header and one tab per dish (switching replaces the entry), and picks the step from the address, so a reload returns to it: no query = `CollectStep.tsx` (photos and Type it, ingredient rows, `RowSheet`/`MoveSheet`/`SplitSheet`), `?step=check` = `CheckStep.tsx` (oil, santan and sugar, water, pot photo), `?step=serve` = `ServeStep.tsx` (the pot photo's result, servings, manual servings, Save). `TypeItSheet.tsx` is shared by all three. Wording and small rules are in `cookModel.ts` and `stepModel.ts`.
+  - The later steps are pushed above the collecting entry (`fromCollect` in its state), so Back returns to the ingredients. Saving deletes the cook: `ServeStep` calls `onSaving(true)` first so the shell never shows "This dish isn't here", and the shell pops the step's entry before replacing the collecting one with the pot, Make my plate or the saved panel (shown while other dishes are cooking, kept in history state). No Back lands on a saved dish.
+  - The route's handle sets `ownOfflineNotice`, so the shell's offline banner stays away: the cooking screen says what offline means for photos.
+- Make my plate (`PATHS.logPots`, `tab: false`): `src/screens/LogPots/{LogPotsScreen.tsx,plateModel.ts}`; its optional router state (`navState.ts`, `LogPotsNavState`) is a just-saved pot to start at 1 serving (which also shows **Continue cooking** for the other dishes), and the time, slot and Home picked in the Log sheet (a pot cooked after that time's day starts at 0). The Pot sheet and More › Pots offer it once two pots have servings. `src/components/SomeoneElseHad` (− ½ / − 1 with Undo) is on it and on Pot detail.
 - Reminders (S38, `tab: false`, `PATHS.reminders`; Settings › Reminders opens it and `/more/soon/reminders` redirects):
   `src/screens/Reminders/{RemindersScreen,NotificationsSheet,remindersModel}` (this device's card from `describePush`, the synced
   preferences, the check-in time and quiet hours sheets, the C58 primer before Chrome's prompt). A tapped notification opens its
@@ -578,7 +611,7 @@ Sheets open over the current tab via the `?sheet=` search param: `log` (S09), `b
 5. **Macro targets in demo data** use the design's 110 / 180 / 60 g; new users get `defaultMacroTargets()`.
 6. **Toast "Undo"** departs from README C05: `--accent` on the dark `--nav` fails WCAG AA in dark mode, so the toast uses an accessible pairing. Flag to design.
 7. **Demo last week includes last Tuesday's futsal**, so the weekly review reads "+350 · 13,420 of 13,070" rather than the design's "12,950 of 12,600" (which forgot the workout).
-8. **Text meals call the AI endpoint first when it's configured** (local matches are sent as candidates). Usuals, Place orders, the plate builder and pots never call AI.
+8. **Text meals call the AI endpoint first when it's configured** (local matches are sent as candidates). Usuals, Place orders, the plate builder and logging from a pot never call AI, and neither does a typed ingredient (Type it, read by the offline splitter). Cook a meal's ingredient and pot photos do (§6.3), unless AI estimates are off.
 9. **What you type outranks where you are**: an anchor like "nasi kandar" in the text picks the nasi kandar pieces even at an economy-rice Place. A typed meal with several parts is named by its first part ("Nasi kandar ayam goreng"); otherwise the name comes from the items.
 10. **A pot gives what it has**: `logPotServing` clamps to the servings left and the meal records exactly what the pot gave; an empty pot or one past its clear day refuses with an error the caller shows.
 11. **Sign-in is email + password, typed in the app** (`src/auth/session.ts`, `SignInPanel`). It replaced emailed 6-digit codes: on new free Supabase projects the built-in mailer's templates can't be edited, so its email carries only a link, and an emailed link opens Safari instead of the installed iPhone app. Password sign-in sends no email, needs no SMTP, and works with password-manager autofill. A long random password from a password manager is what stops guessing. Supabase's per-IP token limit (password sign-ins share it with refreshes) and the estimate function's `ALLOWED_EMAILS` check back it up.

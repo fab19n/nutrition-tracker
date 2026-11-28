@@ -10,6 +10,8 @@
  * inspectable, correctable and testable.
  *
  * Runtime-agnostic: uses only fetch-era globals (crypto.randomUUID, btoa) and the two imports below.
+ *
+ * Cook a meal's two reads (./cook.ts) share the call to Claude (askClaude) and the request pieces here.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
@@ -79,6 +81,11 @@ export interface ImageInput {
  * location: only its type, oil level and learned portion defaults (catalogue id → variant index).
  */
 export interface EstimateInput {
+  /**
+   * A request's `kind`: absent means a meal, and the reader leaves it out. Declared so a cooking
+   * request (./cook.ts) can never be passed off as a meal.
+   */
+  kind?: 'meal';
   text?: string;
   caption?: string;
   image?: ImageInput;
@@ -450,6 +457,8 @@ export function toItems(parsed: ParsedMealT, catalogue: readonly CatalogueEntry[
 // The call
 // ---------------------------------------------------------------------------
 
+export type Effort = 'low' | 'medium' | 'high';
+
 export interface EstimateDeps {
   client: Anthropic;
   catalogue: readonly CatalogueEntry[];
@@ -457,35 +466,31 @@ export interface EstimateDeps {
   systemPrompt?: string;
   model?: string;
   /** How hard the model thinks. Defaults to medium for a photo (reading a plate) and low for words alone. */
-  effort?: 'low' | 'medium' | 'high';
+  effort?: Effort;
 }
 
-export async function estimateMeal(input: EstimateInput, deps: EstimateDeps): Promise<EstimateOutput> {
-  const userText = buildUserText(input, new Map(deps.catalogue.map((c) => [c.id, c])));
-  if (!input.image && !input.labelImage && !input.text?.trim() && !input.caption?.trim()) {
-    throw new EstimateError('Nothing to estimate: send text, a caption or a photo.', 400, 'bad_request');
-  }
-  const model = deps.model ?? ESTIMATE_MODEL;
-  const system = deps.systemPrompt ?? buildSystemPrompt(deps.catalogue);
-  // Telling a mutton varuval from a chicken one on a crowded plate is a looking task, not a lookup.
-  const effort = deps.effort ?? (input.image ? 'medium' : 'low');
+export function imageBlock(image: ImageInput): Anthropic.Beta.BetaContentBlockParam {
+  return { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } };
+}
 
-  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-  // The food first, then its label, as the user text says.
-  for (const image of [input.image, input.labelImage]) {
-    if (image) content.push({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } });
-  }
-  content.push({ type: 'text', text: userText });
-
+/**
+ * The one way this function calls Claude, whatever it asks: meals here and the cooking reads in
+ * ./cook.ts get the same model, fallback safety net, structured output and error mapping.
+ */
+export async function askClaude<Schema extends z.ZodType>(
+  deps: Pick<EstimateDeps, 'client' | 'model'>,
+  ask: { system: string; content: Anthropic.Beta.BetaContentBlockParam[]; effort: Effort; schema: Schema },
+): Promise<{ parsed: z.infer<Schema>; model: string; usage: EstimateOutput['usage'] }> {
+  const { system, content, effort, schema } = ask;
   let response;
   try {
     response = await deps.client.beta.messages.parse({
-      model,
+      model: deps.model ?? ESTIMATE_MODEL,
       max_tokens: 8000,
       // Opt-in safety net: if the model declines, the API retries on Anthropic's recommended fallback.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort, format: betaZodOutputFormat(ParsedMeal) },
+      output_config: { effort, format: betaZodOutputFormat(schema) },
       system,
       messages: [{ role: 'user', content }],
     });
@@ -500,14 +505,9 @@ export async function estimateMeal(input: EstimateInput, deps: EstimateDeps): Pr
   const parsed = response.parsed_output;
   if (!parsed) throw new EstimateError('The estimate could not be read.', 502, 'unparseable');
 
-  const { items, questions, unmatched } = toItems(parsed, deps.catalogue);
   const u = response.usage;
   return {
-    items,
-    questions,
-    unmatched,
-    method: 'ai',
-    mealName: parsed.mealName,
+    parsed: parsed as z.infer<Schema>,
     model: response.model,
     usage: {
       inputTokens: u.input_tokens,
@@ -515,6 +515,35 @@ export async function estimateMeal(input: EstimateInput, deps: EstimateDeps): Pr
       cacheReadTokens: u.cache_read_input_tokens ?? 0,
       cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
     },
+  };
+}
+
+export async function estimateMeal(input: EstimateInput, deps: EstimateDeps): Promise<EstimateOutput> {
+  const userText = buildUserText(input, new Map(deps.catalogue.map((c) => [c.id, c])));
+  if (!input.image && !input.labelImage && !input.text?.trim() && !input.caption?.trim()) {
+    throw new EstimateError('Nothing to estimate: send text, a caption or a photo.', 400, 'bad_request');
+  }
+  const system = deps.systemPrompt ?? buildSystemPrompt(deps.catalogue);
+  // Telling a mutton varuval from a chicken one on a crowded plate is a looking task, not a lookup.
+  const effort = deps.effort ?? (input.image ? 'medium' : 'low');
+
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+  // The food first, then its label, as the user text says.
+  for (const image of [input.image, input.labelImage]) {
+    if (image) content.push(imageBlock(image));
+  }
+  content.push({ type: 'text', text: userText });
+
+  const { parsed, model, usage } = await askClaude(deps, { system, content, effort, schema: ParsedMeal });
+  const { items, questions, unmatched } = toItems(parsed, deps.catalogue);
+  return {
+    items,
+    questions,
+    unmatched,
+    method: 'ai',
+    mealName: parsed.mealName,
+    model,
+    usage,
   };
 }
 
@@ -534,18 +563,22 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-async function readImage(file: File, what: 'Photo' | 'Label photo'): Promise<ImageInput> {
+export async function readImage(file: File, what: 'Photo' | 'Label photo'): Promise<ImageInput> {
   if (!IMAGE_TYPES.has(file.type)) throw new EstimateError('Unsupported image type.', 400, 'bad_request');
   if (file.size > MAX_PHOTO_BYTES) throw new EstimateError(`${what} is too large.`, 413, 'bad_request');
   const bytes = new Uint8Array(await file.arrayBuffer());
   return { mediaType: file.type as ImageInput['mediaType'], base64: bytesToBase64(bytes) };
 }
 
-/**
- * Accepts JSON ({ text, caption, place, slot }) or multipart form data with a "request" JSON field,
- * an optional "photo" file and an optional "label" file (the pack's nutrition label).
- */
-export async function readEstimateRequest(req: Request): Promise<EstimateInput> {
+/** A request body as it arrived, before anything in it is trusted. */
+export interface RequestParts {
+  body: Record<string, unknown>;
+  photo: File | null;
+  label: File | null;
+}
+
+/** JSON, or multipart form data with a "request" JSON field and "photo" and "label" files. */
+export async function readRequestParts(req: Request): Promise<RequestParts> {
   const type = req.headers.get('content-type') ?? '';
   let body: Record<string, unknown> = {};
   let photo: File | null = null;
@@ -561,7 +594,20 @@ export async function readEstimateRequest(req: Request): Promise<EstimateInput> 
   } else {
     body = (await req.json()) as Record<string, unknown>;
   }
+  return { body, photo, label };
+}
 
+/**
+ * Accepts JSON ({ text, caption, place, slot }) or multipart form data with a "request" JSON field,
+ * an optional "photo" file and an optional "label" file (the pack's nutrition label). This reads a
+ * meal; ./cook.ts readAnyRequest looks at the request's `kind` first.
+ */
+export async function readEstimateRequest(req: Request): Promise<EstimateInput> {
+  return mealInput(await readRequestParts(req));
+}
+
+/** A meal request with every text, list and file clamped. */
+export async function mealInput({ body, photo, label }: RequestParts): Promise<EstimateInput> {
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
   const input: EstimateInput = { text: str(body.text, 1000), caption: str(body.caption, 300), slot: str(body.slot, 20) };
 

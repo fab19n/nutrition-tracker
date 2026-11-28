@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { Camera, CookingPot, Repeat, Utensils } from 'lucide-react';
+import { Camera, ChefHat, CookingPot, Repeat, Utensils } from 'lucide-react';
 import { useSheet } from '@/app/navigation';
 import { PATHS } from '@/app/paths';
 import { LogInput } from '@/components/LogInput/LogInput';
@@ -8,6 +8,7 @@ import { MatchList } from '@/components/MatchList/MatchList';
 import { PermissionPrimer } from '@/components/PermissionPrimer/PermissionPrimer';
 import { QuickActionRow } from '@/components/QuickActionRow/QuickActionRow';
 import { Button } from '@/components/ui/Button';
+import { useOpenCooks } from '@/cook/hooks';
 import { logPotServing } from '@/db/actions';
 import { db } from '@/db/db';
 import { useNow, usePersonalItems, usePots, useProfile, useUsuals } from '@/db/hooks';
@@ -16,6 +17,7 @@ import { now } from '@/domain/clock';
 import { fmtApprox, fmtInt, roundTo10 } from '@/domain/format';
 import { mealMacros } from '@/domain/meal';
 import type { Place, Pot } from '@/domain/types';
+import type { LogPotsNavState } from '@/screens/LogPots/navState';
 import { useUiStore } from '@/state/ui';
 import { itemsDraft, orderDraft, textDraft, type LogNavState } from './drafts';
 import { geolocationAvailable, markPrimerSeen, readPrimerSeen, useCurrentPosition, useOnline, usePlaceOrders, useRecentPlaces } from './hooks';
@@ -37,9 +39,16 @@ export function orderDetail(order: OrderOption): string {
   return kcal;
 }
 
+/** The cooking button: start one, or go back to the one (or the ones) on the stove. */
+export function cookButtonLabel(cooks: readonly { name: string }[]): string {
+  const [first] = cooks;
+  if (!first) return 'Cook a meal';
+  return cooks.length === 1 ? `Continue cooking · ${first.name}` : `Continue cooking · ${fmtInt(cooks.length)} dishes`;
+}
+
 /**
  * S09 Log sheet: Place · time · slot, the text box with instant library matches, the quick
- * ways in (Photo · Plate · Usuals · Pot) and what you usually have at this Place.
+ * ways in (Photo · Plate · Usuals · Pot), Cook a meal and what you usually have at this Place.
  * Sheet content only; the shell wraps it in a BottomSheet.
  */
 export function LogSheetContent({ close }: { close: () => void }) {
@@ -52,6 +61,8 @@ export function LogSheetContent({ close }: { close: () => void }) {
   const personal = usePersonalItems();
   const usuals = useUsuals();
   const pots = usePots();
+  // The one used last comes first.
+  const cooks = useOpenCooks();
   const online = useOnline();
   const logText = useUiStore((s) => s.logText);
   const setLogText = useUiStore((s) => s.setLogText);
@@ -106,9 +117,23 @@ export function LogSheetContent({ close }: { close: () => void }) {
     setReviewDraft(orderDraft(order, meal));
     goReview();
   };
-  // Usuals and Pots (S23, S26, S27) open in place of the sheet too: their Back returns to the
-  // page under it, and a new pot's detail, once saved, sits where the sheet was.
+  // Usuals, Pots (S23, S26) and cooking open in place of the sheet too: their Back returns to the
+  // page under it.
   const openManager = (path: string) => navigate(path, { replace: true });
+
+  const openCooking = () => {
+    const last = cooks?.[0];
+    openManager(last ? PATHS.cook(last.id) : PATHS.cookNew);
+  };
+
+  // Make my plate keeps the time and slot picked here, as logging one serving does.
+  const openMakePlate = () => {
+    const state: LogPotsNavState = {};
+    if (meal.eatenAt) state.eatenAt = meal.eatenAt;
+    if (meal.eatenAt || meal.slotTouched) state.slot = meal.slot;
+    if (place?.type === 'home') state.placeId = place.id;
+    navigate(PATHS.logPots, { state, replace: true });
+  };
 
   // One serving per tap: a double tap while the first save runs is ignored (the sheet closes after it).
   const potBusy = useRef(false);
@@ -229,6 +254,17 @@ export function LogSheetContent({ close }: { close: () => void }) {
           ]}
         />
       </div>
+      {/* Waits for the open cooks, so a quick tap never starts a new dish beside the one you meant. */}
+      <Button
+        variant="secondary"
+        size="md"
+        className={styles.cook}
+        icon={<ChefHat size={20} strokeWidth={2} />}
+        disabled={cooks === undefined}
+        onClick={openCooking}
+      >
+        <span className={styles.cookLabel}>{cookButtonLabel(cooks ?? [])}</span>
+      </Button>
       <input
         ref={fileRef}
         type="file"
@@ -295,7 +331,8 @@ export function LogSheetContent({ close }: { close: () => void }) {
         pots={potRows}
         busy={loggingPot}
         onLog={(pot) => void logPot(pot)}
-        onNewPot={() => openManager(PATHS.potNew)}
+        onNewPot={() => openManager(PATHS.cookNew)}
+        onMakePlate={openMakePlate}
         onAllPots={() => openManager(PATHS.pots)}
       />
       <PhotoSheet

@@ -19,6 +19,7 @@ import type { Undo } from '@/db/actions';
 import { db as appDb, newId, type KiraMakanDb } from '@/db/db';
 import { useToday } from '@/db/hooks';
 import { saveUsualFromMeal } from '@/db/logging';
+import { withoutPotLink } from '@/db/potLinks';
 import { deleteUsual, getMeal, getUsual, listMealsInRange, listUsuals, putUsual } from '@/db/repo';
 import { now } from '@/domain/clock';
 import { addDays } from '@/domain/day';
@@ -85,11 +86,11 @@ function cleanName(name: string): string {
   return clipText(clean, USUAL_NAME_MAX);
 }
 
-/** Items as a Usual keeps them: no correction history or open questions (a new log starts fresh). */
+/** Items as a Usual keeps them: no correction history, open questions or pot link (a new log starts fresh). */
 export function usualItems(items: readonly MealItem[]): MealItem[] {
   if (items.length === 0) throw new RangeError('A Usual needs at least one item');
   return items.map((item) => {
-    const { original: _original, edited: _edited, question: _question, pendingEstimate: _pending, ...rest } = item;
+    const { original: _original, edited: _edited, question: _question, pendingEstimate: _pending, ...rest } = withoutPotLink(item);
     const copy: MealItem = { ...rest, unitMacros: { ...item.unitMacros } };
     if (item.variants) copy.variants = item.variants.map((v) => ({ ...v, macros: { ...v.macros } }));
     return copy;

@@ -11,17 +11,28 @@ export type EstimateUnavailableReason =
   | 'timeout'
   | 'network'
   | 'http'
-  | 'badResponse';
+  | 'badResponse'
+  /** 429: the hourly estimate limit. `retryAfterSeconds` says when to try again. */
+  | 'rateLimited'
+  /** The deployed function doesn't know this kind of request yet. */
+  | 'outdatedServer';
 
 export class EstimateUnavailableError extends Error {
   override readonly name = 'EstimateUnavailableError';
   readonly reason: EstimateUnavailableReason;
   /** HTTP status, for reasons 'http', 'notSignedIn' (401) and 'forbidden' (403) from the server. */
   readonly status?: number;
+  /** The server's Retry-After, for 'rateLimited'. */
+  readonly retryAfterSeconds?: number;
 
-  constructor(reason: EstimateUnavailableReason, message: string, options: { cause?: unknown; status?: number } = {}) {
+  constructor(
+    reason: EstimateUnavailableReason,
+    message: string,
+    options: { cause?: unknown; status?: number; retryAfterSeconds?: number } = {},
+  ) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.reason = reason;
     if (options.status !== undefined) this.status = options.status;
+    if (options.retryAfterSeconds !== undefined) this.retryAfterSeconds = options.retryAfterSeconds;
   }
 }

@@ -30,8 +30,15 @@ export const PATHS = {
   place: (id: string) => `/more/places/${encodeURIComponent(id)}`,
   usuals: '/more/usuals',
   pots: '/more/pots',
+  /** The old New pot address: it redirects to cooking a meal (?recipe= kept). Link to `cookNew`. */
   potNew: '/more/pots/new',
   pot: (id: string) => `/more/pots/${encodeURIComponent(id)}`,
+  /** Starts a cook (or picks up an empty one) and moves on to its own address; ?recipe=<potId> cooks that recipe again. */
+  cookNew: '/cook/new',
+  /** Cook a meal: one dish in progress. */
+  cook: (id: string) => `/cook/${encodeURIComponent(id)}`,
+  /** Make my plate: one meal from several pots. */
+  logPots: '/log/pots',
   activity: '/more/activity',
   workoutNew: '/more/activity/new',
   /** S41 Goals library. */

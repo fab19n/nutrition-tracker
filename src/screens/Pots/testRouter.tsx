@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
-import NewPotScreen from './NewPotScreen';
+import NewPotRedirect from './NewPotRedirect';
 import PotDetailScreen from './PotDetailScreen';
 import PotsScreen from './PotsScreen';
 
@@ -21,8 +21,11 @@ export function renderPots(...entries: string[]) {
     [
       { path: '/more', element: <Probe name="More" /> },
       { path: '/more/pots', element: <PotsScreen /> },
-      { path: '/more/pots/new', element: <NewPotScreen /> },
+      { path: '/more/pots/new', element: <NewPotRedirect /> },
       { path: '/more/pots/:id', element: <PotDetailScreen /> },
+      // The cooking screen and Make my plate have their own tests.
+      { path: '/cook/:cookId', element: <Probe name="Cooking" /> },
+      { path: '/log/pots', element: <Probe name="Make my plate" /> },
     ],
     { initialEntries: entries, initialIndex: entries.length - 1 },
   );

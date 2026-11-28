@@ -2,8 +2,11 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { loadDemoData, resetAll } from '@/db/actions';
 import { db } from '@/db/db';
+import { createPot } from '@/db/pots';
 import { DEMO_IDS } from '@/db/seed/demo';
 import { mealMacros } from '@/domain/meal';
+import type { PotIngredient } from '@/domain/types';
+import { weighedMacros, weightText } from '@/estimate/recipe';
 import { resetUiState, useUiStore } from '@/state/ui';
 import { SLOW, renderPots } from './testRouter';
 
@@ -102,8 +105,9 @@ describe('PotDetailScreen (S28)', () => {
 
     // The last serving clears the pot.
     await expect.poll(() => document.querySelector('p.t-hero-sheet')?.textContent).toBe('Cleared');
-    expect(screen.getByText(/^All 8 servings logged/)).toBeInTheDocument();
+    expect(screen.getByText(/^All 8 servings are gone/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Log/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Someone else had/ })).not.toBeInTheDocument();
     expect(useUiStore.getState().toast?.message).toBe('Saved · ~500 kcal · none left');
   });
 
@@ -115,8 +119,80 @@ describe('PotDetailScreen (S28)', () => {
     expect(screen.getByText('Cleared on Thu 15 Oct with 3 of 8 servings left. Pots keep for 4 days.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Log/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cook again' }));
-    expect(router.state.location.pathname).toBe('/more/pots/new');
+    expect(router.state.location.pathname).toBe('/cook/new');
     expect(router.state.location.search).toBe(`?recipe=${KARI_AYAM}`);
+    expect(screen.queryByRole('button', { name: /^Someone else had/ })).not.toBeInTheDocument();
+  });
+
+  it('lets someone else have ½ or 1 serving without logging a meal, with Undo', async () => {
+    const user = userEvent.setup();
+    renderPots(PATH);
+    const group = await screen.findByRole('group', { name: 'Someone else had some' }, SLOW);
+    expect(group).toHaveAccessibleDescription('Nothing goes in your diary');
+    const mealsBefore = await db.meals.count();
+
+    await user.click(screen.getByRole('button', { name: 'Someone else had ½ serving of Kari ayam' }));
+    await expect.poll(() => hero().textContent).toBe('2½ of 8 left');
+    expect(useUiStore.getState().toast?.message).toBe('Someone else had ½ · 2½ left');
+    expect(await db.meals.count()).toBe(mealsBefore);
+
+    useUiStore.getState().toast?.undo?.();
+    await expect.poll(() => hero().textContent).toBe('3 of 8 left');
+
+    await user.click(screen.getByRole('button', { name: 'Someone else had 1 serving of Kari ayam' }));
+    await expect.poll(() => hero().textContent).toBe('2 of 8 left');
+    expect(useUiStore.getState().toast?.message).toBe('Someone else had 1 · 2 left');
+    expect(await db.meals.count()).toBe(mealsBefore);
+    expect((await db.pots.get(KARI_AYAM))?.servingsLeft).toBe(2);
+  });
+
+  it('can bring back a pot someone else finished', async () => {
+    const user = userEvent.setup();
+    await db.pots.update(KARI_AYAM, { servingsLeft: 0.5 });
+    renderPots(PATH);
+    expect(await screen.findByRole('button', { name: 'Someone else had 1 serving of Kari ayam' }, SLOW)).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Someone else had ½ serving of Kari ayam' }));
+    await expect.poll(() => hero().textContent).toBe('Cleared');
+    useUiStore.getState().toast?.undo?.();
+    await expect.poll(() => hero().textContent).toBe('½ of 8 left');
+  });
+
+  it("shows a cooked pot's picture, cooked weight and grams a serving, with judged weights as about", async () => {
+    const per100g = { kcal: 200, proteinG: 20, carbsG: 0, fatG: 13 };
+    const row = (id: string, name: string, grams: number, gramsFrom: 'eye' | 'count' | 'typed' | 'label'): PotIngredient => ({
+      id,
+      name,
+      amount: weightText(grams),
+      macros: weighedMacros(per100g, grams),
+      source: 'aiGuess',
+      grams,
+      per100g,
+      gramsFrom,
+      group: 'meat',
+    });
+    const pot = await createPot({
+      name: 'Daging masak',
+      recipeText: '',
+      ingredients: [row('a', 'Daging', 850, 'eye'), row('b', 'Telur', 150, 'count'), row('c', 'Santan', 200, 'label'), row('d', 'Kentang', 300, 'typed')],
+      servings: 6,
+      cookedGrams: 1850,
+      thumb: 'data:image/jpeg;base64,/9j/4AAQ',
+    });
+    renderPots(`/more/pots/${pot.id}`);
+
+    expect(await screen.findByRole('img', { name: 'Daging masak in the pot' }, SLOW)).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/4AAQ');
+    expect(screen.getByText('Cooked weight about 1,850 g · about 308 g a serving')).toBeInTheDocument();
+    expect(screen.getByText('about 850 g')).toBeInTheDocument();
+    expect(screen.getByText('about 150 g')).toBeInTheDocument();
+    expect(screen.getByText('200 g')).toBeInTheDocument();
+    expect(screen.getByText('300 g')).toBeInTheDocument();
+  });
+
+  it('says nothing about weight or a picture for a pot without them', async () => {
+    renderPots(PATH);
+    await screen.findByRole('heading', { level: 1, name: 'Kari ayam' }, SLOW);
+    expect(screen.queryByText(/^Cooked weight/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /in the pot$/ })).not.toBeInTheDocument();
   });
 
   it('says when it clears today', async () => {

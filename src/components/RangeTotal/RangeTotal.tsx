@@ -10,7 +10,7 @@ export interface RangeTotalProps {
   totalKcalLabel: string;
   /** Likely range, e.g. "750–1,010" (fmtRange); shown as "likely 750–1,010". */
   rangeLabel: string;
-  actionLabel: 'Save' | 'Review';
+  actionLabel: 'Save' | 'Review' | 'Save meal';
   onAction: () => void;
   disabled?: boolean;
   /** Review only: shows the effect on today as a three-part bar and an "After this" line. */

@@ -15,7 +15,8 @@ import {
   readBearer,
   type VerifyToken,
 } from '../supabase/functions/estimate/auth';
-import { EstimateError, type EstimateInput, type EstimateOutput } from '../supabase/functions/estimate/core';
+import type { AnyEstimateInput } from '../supabase/functions/estimate/cook';
+import { EstimateError, type EstimateOutput } from '../supabase/functions/estimate/core';
 import { createEstimateHandler, type EstimateHandlerDeps } from '../supabase/functions/estimate/handler';
 
 const URL_ = 'https://ref.supabase.co/functions/v1/estimate';
@@ -267,10 +268,10 @@ describe('createRateLimiter', () => {
     expect(limiter.take('old').ok).toBe(true);
   });
 
-  it('defaults to 30 estimates an hour', () => {
-    expect(ESTIMATES_PER_HOUR).toBe(30);
+  it('defaults to 60 estimates an hour', () => {
+    expect(ESTIMATES_PER_HOUR).toBe(60);
     const limiter = createRateLimiter({ limit: ESTIMATES_PER_HOUR, windowMs: HOUR, now: () => 0 });
-    for (let i = 0; i < 30; i++) expect(limiter.take('me').ok).toBe(true);
+    for (let i = 0; i < 60; i++) expect(limiter.take('me').ok).toBe(true);
     expect(limiter.take('me').ok).toBe(false);
   });
 });
@@ -287,7 +288,7 @@ describe('createEstimateHandler', () => {
   };
 
   function setup(overrides: Partial<EstimateHandlerDeps> = {}) {
-    const estimate = vi.fn(async (_input: EstimateInput) => OUTPUT);
+    const estimate = vi.fn(async (_input: AnyEstimateInput) => OUTPUT);
     const onError = vi.fn();
     const deps: EstimateHandlerDeps = {
       verify: verifyAs('me@example.com'),

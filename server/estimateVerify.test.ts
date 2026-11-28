@@ -3,7 +3,8 @@
 // fetch standing in for the Auth server, wired through the request handler.
 import { describe, expect, it, vi } from 'vitest';
 import { createRateLimiter } from '../supabase/functions/estimate/auth';
-import type { EstimateInput, EstimateOutput } from '../supabase/functions/estimate/core';
+import type { AnyEstimateInput } from '../supabase/functions/estimate/cook';
+import type { EstimateOutput } from '../supabase/functions/estimate/core';
 import { createEstimateHandler } from '../supabase/functions/estimate/handler';
 import { createTokenVerifier, createVerifierClient } from '../supabase/functions/estimate/verify';
 
@@ -64,7 +65,7 @@ function setup(routes: { jwks?: Route; user?: Route } = {}) {
   });
   const client = createVerifierClient(PROJECT, 'sb_publishable_test', fakeFetch as unknown as typeof fetch);
   const onError = vi.fn();
-  const estimate = vi.fn(async (_input: EstimateInput) => OUTPUT);
+  const estimate = vi.fn(async (_input: AnyEstimateInput) => OUTPUT);
   const handle = createEstimateHandler({
     verify: createTokenVerifier(() => client.auth, onError),
     estimate,

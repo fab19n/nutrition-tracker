@@ -6,6 +6,8 @@
  * Deployed, the endpoint is the Supabase Edge Function and every call carries the signed-in
  * user's access token (Authorization) and the project's publishable key (apikey). In local dev
  * without Supabase, /api/estimate on the Vite server answers without either.
+ *
+ * Cook a meal's photo reads (cookClient.ts) go to the same endpoint through callEstimateEndpoint.
  */
 import { getAccessToken, isAuthConfigured } from '@/auth/session';
 import type { MealItem, Place, SourceTag } from '@/domain/types';
@@ -178,22 +180,51 @@ async function authHeaders(auth: EstimateAuth): Promise<Record<string, string>> 
   return headers;
 }
 
-/** 401 means the session is missing or expired; 403 that this account isn't allowed. */
+/** 401 means the session is missing or expired; 403 that this account isn't allowed; 429 the hourly limit. */
 function httpReason(status: number): EstimateUnavailableReason {
   if (status === 401) return 'notSignedIn';
   if (status === 403) return 'forbidden';
+  if (status === 429) return 'rateLimited';
   return 'http';
 }
 
+/** Retry-After in whole seconds, which is what the endpoint sends; anything else is left out. */
+function retryAfterSeconds(response: Response): number | undefined {
+  const raw = response.headers.get('retry-after')?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return undefined;
+  const seconds = Number(raw);
+  return Number.isSafeInteger(seconds) ? seconds : undefined;
+}
+
+function httpError(response: Response): EstimateUnavailableError {
+  const { status } = response;
+  const reason = httpReason(status);
+  const wait = reason === 'rateLimited' ? retryAfterSeconds(response) : undefined;
+  return new EstimateUnavailableError(reason, `The estimate endpoint answered ${status}.`, {
+    status,
+    ...(wait === undefined ? {} : { retryAfterSeconds: wait }),
+  });
+}
+
+/** What one kind of estimate sends, waits for and reads back. */
+export interface EndpointCall<T> {
+  /** Used when the config sets no timeoutMs. */
+  timeoutMs: number;
+  /** The body and its headers; built only once there is a token to send it with. */
+  request: () => { body: BodyInit; headers: Record<string, string> };
+  /** Reads the JSON answer, throwing EstimateUnavailableError when it can't be used. */
+  read: (json: unknown) => T;
+}
+
 /**
- * Posts a meal to the estimate endpoint and returns its items (method 'ai'). Throws
- * EstimateUnavailableError when no endpoint is configured, the device is offline, sign-in is
- * configured but there's no session ('notSignedIn', before anything is sent), the server refuses
- * the user (401 'notSignedIn', 403 'forbidden'), the request fails or times out (20 s, 45 s with a photo), or the
- * response can't be read. Cancelling through `signal` rejects with the abort reason instead, so
- * callers don't fall back after a Cancel.
+ * One call to the estimate endpoint, whatever it asks. Throws EstimateUnavailableError when no
+ * endpoint is configured, the device is offline, sign-in is configured but there's no session
+ * ('notSignedIn', before anything is sent), the server refuses the user (401 'notSignedIn', 403
+ * 'forbidden') or has had too many requests (429 'rateLimited', with its Retry-After), the request
+ * fails or times out, or the response can't be read. Cancelling through `signal` rejects with the
+ * abort reason instead.
  */
-export async function postEstimate(req: EstimateRequest, opts: PostEstimateOptions = {}): Promise<EstimateResult> {
+export async function callEstimateEndpoint<T>(opts: AiClientConfig & EstimateOptions, call: EndpointCall<T>): Promise<T> {
   const url = opts.url ?? readEstimateUrl();
   if (!url) throw new EstimateUnavailableError('notConfigured', 'No estimate endpoint is configured.');
   throwIfAborted(opts.signal);
@@ -206,7 +237,7 @@ export async function postEstimate(req: EstimateRequest, opts: PostEstimateOptio
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, opts.timeoutMs ?? (req.photo || req.label ? ESTIMATE_PHOTO_TIMEOUT_MS : ESTIMATE_TIMEOUT_MS));
+  }, opts.timeoutMs ?? call.timeoutMs);
   const external = opts.signal;
   const cancel = (): void => controller.abort();
   external?.addEventListener('abort', cancel, { once: true });
@@ -215,16 +246,12 @@ export async function postEstimate(req: EstimateRequest, opts: PostEstimateOptio
     // The token may need a refresh; the timeout and Cancel cover that wait too. Nothing is
     // prepared or sent without one.
     const credentials = auth ? await untilAborted(authHeaders(auth), controller.signal) : {};
-    const { body, headers: bodyHeaders } = requestBody(req, opts.hints);
+    const { body, headers: bodyHeaders } = call.request();
     const headers = { ...bodyHeaders, ...credentials };
     const response = await fetchImpl(url, { method: 'POST', headers, body, signal: controller.signal });
-    if (!response.ok) {
-      throw new EstimateUnavailableError(httpReason(response.status), `The estimate endpoint answered ${response.status}.`, {
-        status: response.status,
-      });
-    }
+    if (!response.ok) throw httpError(response);
     const json: unknown = await response.json();
-    return parseEstimateResponse(json, opts.newId ?? defaultNewId);
+    return call.read(json);
   } catch (error) {
     if (external?.aborted) throw abortReason(external);
     if (timedOut) throw new EstimateUnavailableError('timeout', 'The estimate took too long.', { cause: error });
@@ -237,6 +264,19 @@ export async function postEstimate(req: EstimateRequest, opts: PostEstimateOptio
     clearTimeout(timer);
     external?.removeEventListener('abort', cancel);
   }
+}
+
+/**
+ * Posts a meal to the estimate endpoint and returns its items (method 'ai'). Waits 20 s, 45 s with
+ * a photo, and fails as callEstimateEndpoint does. Cancelling through `signal` rejects with the
+ * abort reason, so callers don't fall back after a Cancel.
+ */
+export async function postEstimate(req: EstimateRequest, opts: PostEstimateOptions = {}): Promise<EstimateResult> {
+  return callEstimateEndpoint(opts, {
+    timeoutMs: req.photo || req.label ? ESTIMATE_PHOTO_TIMEOUT_MS : ESTIMATE_TIMEOUT_MS,
+    request: () => requestBody(req, opts.hints),
+    read: (json) => parseEstimateResponse(json, opts.newId ?? defaultNewId),
+  });
 }
 
 /** An Estimator backed only by the endpoint (no fallback); see service.ts for the app's one. */

@@ -1,0 +1,39 @@
+/* "Someone else had some": the words on the left, − ½ and − 1 on the right; they wrap on narrow screens. */
+.shared {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.text {
+  display: flex;
+  flex: 1 1 130px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+  gap: var(--gap-stack);
+  margin-left: auto;
+}
+
+/* Two classes: outweighs Button's full-width md style. */
+.shared .button {
+  width: auto;
+  min-width: 64px;
+  padding: 0 16px;
+}

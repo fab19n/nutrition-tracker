@@ -5,6 +5,7 @@
  * built on the repository functions.
  */
 import { newId, type KiraMakanDb } from '@/db/db';
+import { withoutPotLink } from '@/db/potLinks';
 import {
   deletePhoto,
   deleteUsual,
@@ -190,7 +191,8 @@ export async function listPlaceOrders(db: KiraMakanDb, placeId: Id, limit = 4): 
     .map(([, g]) => ({
       id: `order:${g.latest.id}`,
       name: g.latest.name,
-      items: g.latest.items,
+      // An order is a template: the pot servings the past meal took stay with that meal.
+      items: g.latest.items.map(withoutPotLink),
       times: g.times,
       kcal: itemsKcal(g.latest.items),
       method: 'placeOrder' as const,
@@ -300,7 +302,7 @@ export async function saveUsualFromMeal(db: KiraMakanDb, meal: MealLog): Promise
     name: meal.name,
     slot: meal.slot,
     items: meal.items.map((item) => {
-      const { original: _original, edited: _edited, question: _question, pendingEstimate: _pending, ...rest } = item;
+      const { original: _original, edited: _edited, question: _question, pendingEstimate: _pending, ...rest } = withoutPotLink(item);
       return { ...rest, id: newId() };
     }),
     useCount: 1,

@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { normaliseName } from '@/data/catalogue';
 import { createActions, type Undo } from '@/db/actions';
 import { db as appDb, newId, type KiraMakanDb } from '@/db/db';
+import { withoutPotLink } from '@/db/potLinks';
 import { deleteUsual, getMeal, getPhoto, listUsuals, putUsual } from '@/db/repo';
 import { getActiveGoal, getWeightTrend, todayFor, type WeekBudgetView } from '@/db/selectors';
 import { computeWeekBudget, type WeekBudget } from '@/domain/budget';
@@ -105,9 +106,9 @@ export function useMealThumbUrl(ref: { photoId?: Id; photoDrive?: MealPhotoDrive
 // Save as Usual
 // ---------------------------------------------------------------------------
 
-/** A Usual's lines are what you'd order again: no correction history or open questions. */
+/** A Usual's lines are what you'd order again: no correction history, open questions or pot link. */
 function usualItem(item: MealItem): MealItem {
-  const { original: _original, edited: _edited, question: _question, ...rest } = item;
+  const { original: _original, edited: _edited, question: _question, ...rest } = withoutPotLink(item);
   return { ...rest, id: newId() };
 }
 

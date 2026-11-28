@@ -37,7 +37,9 @@ export async function takePotServings(db: KiraMakanDb, id: Id, servings: number)
   return db.transaction('rw', db.pots, async () => {
     const pot = await db.pots.get(id);
     if (!pot) return undefined;
-    const servingsLeft = Math.min(pot.servings, Math.max(0, pot.servingsLeft - servings));
+    // Rounded, so amounts that aren't halves can't leave a pot with 0.0000001 of a serving in it.
+    const rest = Math.round((pot.servingsLeft - servings) * 1e6) / 1e6;
+    const servingsLeft = Math.min(pot.servings, Math.max(0, rest));
     const updated: Pot = { ...pot, servingsLeft };
     await db.pots.put(updated);
     return updated;

@@ -4,12 +4,13 @@
  * clears itself 4 days after it was cooked.
  *
  * Logging goes through `logPotServing` in actions.ts (½ servings included), so a pot serving is
- * the same meal wherever it's logged from (the Log sheet or here).
+ * the same meal wherever it's logged from (the Log sheet or here). One meal from several pots is
+ * `logPlate`, in actions.ts too.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createActions, type PotServingResult, type Undo } from '@/db/actions';
 import { db as appDb, newId, type KiraMakanDb } from '@/db/db';
-import { getPot, listPlaces, listPots, putPot } from '@/db/repo';
+import { getPot, listPlaces, listPots, putPot, takePotServings } from '@/db/repo';
 import { getToday } from '@/db/selectors';
 import { normaliseName } from '@/data/catalogue';
 import { now } from '@/domain/clock';
@@ -25,6 +26,10 @@ export const SERVING_CHOICES = [6, 8, 10] as const;
 export const SERVINGS_LIMIT = { min: 1, max: 30 } as const;
 /** S28's log buttons: ½, 1 and 2 servings. */
 export const LOG_SERVING_CHOICES = [0.5, 1, 2] as const;
+/** "Someone else had some": − ½ and − 1 serving. */
+export const SHARED_SERVING_CHOICES = [0.5, 1] as const;
+/** The longest `Pot.thumb` kept: the pot row syncs, so its picture stays small. */
+export const POT_THUMB_MAX_CHARS = 16_000;
 
 // ---------------------------------------------------------------------------
 // Reads
@@ -100,6 +105,12 @@ export interface NewPotInput {
   recipeText: string;
   ingredients: readonly PotIngredient[];
   servings: number;
+  /** From the pot photo; left out when the servings were set by hand. */
+  cookedGrams?: number;
+  /** A small data URL picture of the pot. One that's too big or not an image is left off. */
+  thumb?: string;
+  /** The logical day it was cooked (the pot photo's day). Today when left out. */
+  cookedOn?: LogicalDay;
 }
 
 function cleanServings(servings: number): number {
@@ -125,17 +136,27 @@ function cleanIngredients(ingredients: readonly PotIngredient[], freshIds: boole
       source: ingredient.source,
     };
     if (ingredient.isOil) copy.isOil = true;
+    // The weight side of a row: without it a later change of weight has nothing to work from.
+    if (ingredient.grams !== undefined) copy.grams = ingredient.grams;
+    if (ingredient.per100g) copy.per100g = { ...ingredient.per100g };
+    if (ingredient.gramsFrom) copy.gramsFrom = ingredient.gramsFrom;
+    if (ingredient.group) copy.group = ingredient.group;
+    if (ingredient.roughGuess) copy.roughGuess = true;
     return copy;
   });
 }
 
-/** Cooks a pot today (by the clock, in the profile's day): all servings left, clears in 4 days. */
+/**
+ * Cooks a pot (today by the clock, in the profile's day, unless `cookedOn` says otherwise): all
+ * servings left, clears in 4 days. Also runs inside a caller's transaction that includes `pots`
+ * and `profile`, so keep it to those two tables.
+ */
 export async function createPotIn(db: KiraMakanDb, input: NewPotInput, opts: { freshIds?: boolean } = {}): Promise<Pot> {
   const name = input.name.trim();
   if (!name) throw new RangeError('A pot needs a name');
   if (input.ingredients.length === 0) throw new RangeError('A pot needs at least one ingredient');
   const servings = cleanServings(input.servings);
-  const cookedOn = await getToday(db);
+  const cookedOn = input.cookedOn ?? (await getToday(db));
   const pot: Pot = {
     id: newId(),
     name,
@@ -144,9 +165,13 @@ export async function createPotIn(db: KiraMakanDb, input: NewPotInput, opts: { f
     servings,
     servingsLeft: servings,
     cookedOn,
+    // Throws a RangeError for a `cookedOn` that isn't a real day.
     expiresOn: addDays(cookedOn, POT_KEEPS_DAYS),
     createdAt: now().toISOString(),
   };
+  const { cookedGrams, thumb } = input;
+  if (cookedGrams !== undefined && Number.isFinite(cookedGrams) && cookedGrams > 0) pot.cookedGrams = cookedGrams;
+  if (thumb !== undefined && thumb.length <= POT_THUMB_MAX_CHARS && thumb.startsWith('data:image/')) pot.thumb = thumb;
   await putPot(db, pot);
   return pot;
 }
@@ -181,6 +206,39 @@ export async function logPotServingsIn(db: KiraMakanDb, potId: Id, servings: num
   const taken = Math.min(servings, pot.servingsLeft);
   const home = (await listPlaces(db)).find((p) => p.type === 'home');
   return createActions(db).logPotServing(potId, taken, home ? { placeId: home.id } : {});
+}
+
+export interface SharedServing {
+  /** What came out of the pot: less than asked when it had less. */
+  taken: number;
+  pot: Pot;
+  /** Gives back exactly what was taken (never above the pot's total). Works once. */
+  undo: Undo;
+}
+
+/**
+ * "Someone else had some": lowers what's left in a pot without logging a meal for you. Takes
+ * what's there when that's less than asked, and refuses the pots logging refuses.
+ */
+export async function someoneElseHadIn(db: KiraMakanDb, potId: Id, servings: number): Promise<SharedServing> {
+  if (!Number.isFinite(servings) || servings <= 0) throw new RangeError(`Servings must be positive: ${servings}`);
+  const today = await getToday(db);
+  const { taken, pot } = await db.transaction('rw', db.pots, async () => {
+    const before = await getPot(db, potId);
+    if (!before) throw new Error(`Pot not found: ${potId}`);
+    if (before.servingsLeft <= 0) throw new RangeError('This pot is finished');
+    if (potState(before, today) === 'cleared') throw new RangeError(`This pot cleared on ${before.expiresOn}`);
+    const after = (await takePotServings(db, potId, servings)) ?? before;
+    return { taken: before.servingsLeft - after.servingsLeft, pot: after };
+  });
+  let undone = false;
+  const undo: Undo = async () => {
+    // No row records the share, so only this flag stops a second undo adding servings.
+    if (undone) return;
+    undone = true;
+    await takePotServings(db, potId, -taken);
+  };
+  return { taken, pot, undo };
 }
 
 /** Deletes a pot (meals already logged from it stay). Undo puts it back as it was. */
@@ -223,4 +281,8 @@ export function logPotServings(potId: Id, servings: number): Promise<PotServingR
 
 export function deletePot(potId: Id): Promise<Undo> {
   return deletePotIn(appDb, potId);
+}
+
+export function someoneElseHad(potId: Id, servings: number): Promise<SharedServing> {
+  return someoneElseHadIn(appDb, potId, servings);
 }

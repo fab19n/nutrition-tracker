@@ -11,13 +11,17 @@
  * keys, or through the Auth server for legacy HS256 projects), and the email must be on
  * ALLOWED_EMAILS. This works with both the legacy anon key and the new publishable keys.
  *
- * The per-user limit (30 an hour) lives in this instance's memory, so it's a best-effort guard;
- * set a monthly spend limit in the Anthropic console as the real cap.
+ * One function answers every kind of estimate: meals, and Cook a meal's ingredient and pot photos.
+ * Deploy it before an app version that sends a new kind (DEPLOY.md, "Updating later").
+ *
+ * The per-user limit (60 an hour, all kinds together) lives in this instance's memory, so it's a
+ * best-effort guard; set a monthly spend limit in the Anthropic console as the real cap.
  * catalogue.json is generated from src/data/catalogue.ts by `npm run build:estimate-catalogue`.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { createRateLimiter, ESTIMATES_PER_HOUR, publicKeyFromEnv } from './auth.ts';
-import { buildSystemPrompt, estimateMeal, type CatalogueEntry } from './core.ts';
+import { runEstimate } from './cook.ts';
+import { buildSystemPrompt, type CatalogueEntry } from './core.ts';
 import { createEstimateHandler } from './handler.ts';
 import { createTokenVerifier, createVerifierClient } from './verify.ts';
 import catalogueJson from './catalogue.json' with { type: 'json' };
@@ -46,7 +50,7 @@ const verify = createTokenVerifier(
 
 const handler = createEstimateHandler({
   verify,
-  estimate: (input) => estimateMeal(input, { client: anthropic, catalogue, systemPrompt }),
+  estimate: (input) => runEstimate(input, { client: anthropic, catalogue, systemPrompt }),
   limiter: createRateLimiter({ limit: ESTIMATES_PER_HOUR, windowMs: 60 * 60 * 1000 }),
   settings: () => ({
     allowedEmails: Deno.env.get('ALLOWED_EMAILS'),

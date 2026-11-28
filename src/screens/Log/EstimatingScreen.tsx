@@ -37,8 +37,18 @@ function wantsSignIn(req: EstimateRequest, result: EstimateResult): boolean {
   return result.aiSkipped === 'notSignedIn' && needsAi(req, result);
 }
 
-/** The AI was there to ask but the call didn't come back, so asking again can work (unlike offline or signed out). */
-const RETRYABLE: ReadonlySet<AiSkipReason> = new Set<AiSkipReason>(['timeout', 'network', 'http', 'badResponse']);
+/**
+ * The AI was there to ask but gave no answer, so asking again can work (unlike offline or signed
+ * out): now, or for the hourly limit and a function awaiting deployment, a little later.
+ */
+const RETRYABLE: ReadonlySet<AiSkipReason> = new Set<AiSkipReason>([
+  'timeout',
+  'network',
+  'http',
+  'badResponse',
+  'rateLimited',
+  'outdatedServer',
+]);
 
 /**
  * A photo only the AI can read, whose call failed: a "Meal from photo" placeholder would look like
@@ -64,6 +74,8 @@ const FAIL_NOTE: Partial<Record<AiSkipReason, string>> = {
   network: "Couldn't reach the estimator.",
   http: 'The estimator had a problem.',
   badResponse: "The estimator's answer couldn't be read.",
+  rateLimited: "You've reached the hourly limit for AI estimates. It works again a little later.",
+  outdatedServer: 'The estimator needs updating before it can read this.',
 };
 
 function showSignInHint(): void {

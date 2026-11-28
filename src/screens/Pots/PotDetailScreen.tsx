@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { IngredientRow } from '@/components/IngredientRow/IngredientRow';
 import { meterCells, servingsLeftText, servingsText } from '@/components/PotCard/PotCard';
 import { SkeletonList } from '@/components/Skeleton/Skeleton';
+import { SomeoneElseHad } from '@/components/SomeoneElseHad/SomeoneElseHad';
 import { SubScreenHeader } from '@/components/TopBar/TopBar';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -20,12 +21,13 @@ import type { Pot } from '@/domain/types';
 import { recipeTotal } from '@/estimate/recipe';
 import { useUiStore } from '@/state/ui';
 import { useInFlight } from '@/screens/inFlight';
-import { clearsText, cookAgainPath, kcalText, logLabel, servingToast } from './potModel';
+import { clearsText, cookAgainPath, cookedWeightText, kcalText, logLabel, servingToast, shownIngredient } from './potModel';
 import styles from './Pots.module.css';
 
-/** "Cleared on Sun 18 Oct with 3 of 8 left" / "All 8 servings logged". */
+/** "Cleared on Sun 18 Oct with 3 of 8 left" / "All 8 servings are gone". */
 function clearedNote(pot: Pot): string {
-  if (pot.servingsLeft <= 0) return `All ${fmtInt(pot.servings)} servings logged. Cook it again to start a new pot.`;
+  // "Gone", not "logged": someone else may have had some of them.
+  if (pot.servingsLeft <= 0) return `All ${fmtInt(pot.servings)} servings are gone. Cook it again to start a new pot.`;
   return `Cleared on ${fmtDayShort(pot.expiresOn)} with ${servingsLeftText(pot.servingsLeft, pot.servings)}. Pots keep for 4 days.`;
 }
 
@@ -84,17 +86,25 @@ function PotDetail({ pot, onDeleted }: PotDetailProps) {
   return (
     <>
       <Card radius="lg" padding="18px 20px 16px" className={styles.hero}>
-        <p className={styles.heroLabel}>{cleared ? 'Pot' : 'In the fridge'}</p>
-        {cleared ? (
-          <p className={['t-hero-sheet', styles.heroValue].join(' ')}>Cleared</p>
-        ) : (
-          <p className={['t-hero-sheet', styles.heroValue].join(' ')} aria-live="polite">
-            {servingsText(pot.servingsLeft)} <span className={styles.of}>of {fmtInt(pot.servings)} left</span>
-          </p>
-        )}
+        <div className={styles.heroTop}>
+          <div className={styles.heroText}>
+            <p className={styles.heroLabel}>{cleared ? 'Pot' : 'In the fridge'}</p>
+            {cleared ? (
+              <p className={['t-hero-sheet', styles.heroValue].join(' ')}>Cleared</p>
+            ) : (
+              <p className={['t-hero-sheet', styles.heroValue].join(' ')} aria-live="polite">
+                {servingsText(pot.servingsLeft)} <span className={styles.of}>of {fmtInt(pot.servings)} left</span>
+              </p>
+            )}
+          </div>
+          {pot.thumb ? <img className={styles.heroThumb} src={pot.thumb} alt={`${pot.name} in the pot`} /> : null}
+        </div>
         <p className={styles.heroSub}>
           <b>{kcalText(perServing)} kcal</b> a serving
         </p>
+        {pot.cookedGrams !== undefined && pot.cookedGrams > 0 ? (
+          <p className={styles.heroWeight}>{cookedWeightText(pot.cookedGrams, pot.servings)}</p>
+        ) : null}
         {cells.length > 0 ? (
           <div className={styles.meter} aria-hidden="true">
             {cells.map((cell, i) => (
@@ -117,6 +127,7 @@ function PotDetail({ pot, onDeleted }: PotDetailProps) {
               {half !== undefined ? logButton(half, 'secondary') : null}
               {two !== undefined ? logButton(two, 'secondary') : null}
             </div>
+            <SomeoneElseHad pot={pot} disabled={logging} className={styles.sharedRow} />
           </>
         )}
       </div>
@@ -125,7 +136,7 @@ function PotDetail({ pot, onDeleted }: PotDetailProps) {
       <ul className={styles.rows}>
         {pot.ingredients.map((ingredient) => (
           <li key={ingredient.id}>
-            <IngredientRow ingredient={ingredient} readOnly />
+            <IngredientRow ingredient={shownIngredient(ingredient)} readOnly />
           </li>
         ))}
       </ul>
@@ -167,7 +178,10 @@ function PotDetail({ pot, onDeleted }: PotDetailProps) {
   );
 }
 
-/** @design S28 Pot detail — servings left (large), ~kcal a serving, Log ½ / 1 / 2, ingredients, clears, Cook again, Delete. */
+/**
+ * @design S28 Pot detail — servings left (large), ~kcal a serving (and the pot's picture and weights
+ * when it has them), Log ½ / 1 / 2, Someone else had some, ingredients, clears, Cook again, Delete.
+ */
 export default function PotDetailScreen() {
   const { id } = useParams();
   const navigate = useNavigate();

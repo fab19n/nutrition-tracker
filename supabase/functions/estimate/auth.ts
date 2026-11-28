@@ -164,7 +164,11 @@ export interface RateLimiterOptions {
   maxKeys?: number;
 }
 
-export const ESTIMATES_PER_HOUR = 30;
+/**
+ * Every kind of estimate counts. Cooking one dish already takes a call for each ingredient photo and
+ * one for the pot, often a dozen. Raising this raises the most that can be spent in an hour.
+ */
+export const ESTIMATES_PER_HOUR = 60;
 
 /**
  * Sliding-window limiter held in memory. Best effort only: each Edge Function instance has its

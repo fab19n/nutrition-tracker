@@ -1,8 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createCook, renameCook } from '@/cook/actions';
 import { loadDemoData, resetAll } from '@/db/actions';
 import { db } from '@/db/db';
+import { createPot } from '@/db/pots';
 import { DEMO_IDS } from '@/db/seed/demo';
+import { splitRecipe } from '@/estimate/recipe';
 import { resetUiState, useUiStore } from '@/state/ui';
 import { renderLogRoutes } from './testHarness';
 
@@ -307,10 +310,100 @@ describe('S09 Log sheet', () => {
     await user.click(await screen.findByRole('button', { name: 'Pot' }));
     const sheet = await screen.findByRole('dialog', { name: 'Pots in the fridge' });
     expect(within(sheet).getByRole('button', { name: 'All pots' })).toBeInTheDocument();
+    // One pot: nothing to put together yet.
+    expect(within(sheet).queryByRole('button', { name: 'Make my plate' })).not.toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'New pot' }));
 
-    expect(await screen.findByRole('heading', { name: 'New pot screen /more/pots/new' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cook screen /cook/new' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  /** A second pot, so there are two to make a plate from. */
+  const secondPot = () => createPot({ name: 'Nasi putih', recipeText: '', ingredients: splitRecipe('2 cawan beras'), servings: 4 });
+
+  it('offers Make my plate from the Pot sheet once two pots have servings, in place of the Log sheet', async () => {
+    const user = userEvent.setup();
+    await secondPot();
+    const { router } = renderLogRoutes('/?sheet=log');
+    await placeChip('Kedai near home');
+    await user.click(screen.getByRole('button', { name: 'Pot' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Pots in the fridge' });
+    await user.click(within(sheet).getByRole('button', { name: 'Make my plate' }));
+
+    expect(await screen.findByRole('heading', { name: 'Make my plate screen /log/pots' })).toBeInTheDocument();
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // "Now" at a stall: no time, slot or Place goes along.
+    expect(router.state.location.state).toEqual({});
+  });
+
+  it("takes the Log sheet's time, slot and Home to Make my plate", async () => {
+    const user = userEvent.setup();
+    await secondPot();
+    const { router } = renderLogRoutes('/?sheet=log&at=2026-10-15T13:00:00.000Z');
+    await user.click(await placeChip('Kedai near home'));
+    const picker = await screen.findByRole('dialog', { name: 'Where did you eat?' });
+    const home = await db.places.get(DEMO_IDS.places.home);
+    await user.click(within(picker).getByRole('button', { name: new RegExp(`^${home?.name}`) }));
+    await placeChip(home?.name ?? '');
+    await user.click(screen.getByRole('button', { name: 'Pot' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Pots in the fridge' })).getByRole('button', { name: 'Make my plate' }));
+
+    expect(await screen.findByRole('heading', { name: 'Make my plate screen /log/pots' })).toBeInTheDocument();
+    expect(router.state.location.state).toEqual({ eatenAt: '2026-10-15T13:00:00.000Z', slot: 'dinner', placeId: DEMO_IDS.places.home });
+  });
+
+  describe('Cook a meal', () => {
+    /** A dish with something in it, last used at `usedAt`. */
+    const dish = async (name: string, usedAt: string) => {
+      const cook = await createCook();
+      await renameCook(cook.id, name);
+      await db.cooks.update(cook.id, { updatedAt: usedAt });
+      return cook;
+    };
+
+    it('starts a new dish when none is open, in place of the Log sheet', async () => {
+      const user = userEvent.setup();
+      // A blank cook (left by "Cook a meal" and Back) isn't a dish to continue.
+      await createCook();
+      const { router } = renderLogRoutes('/?sheet=log');
+      const button = await screen.findByRole('button', { name: 'Cook a meal' });
+      await waitFor(() => expect(button).toBeEnabled());
+      await user.click(button);
+
+      expect(await screen.findByRole('heading', { name: 'Cook screen /cook/new' })).toBeInTheDocument();
+      expect(router.state.historyAction).toBe('REPLACE');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('continues the one open dish, by name', async () => {
+      const user = userEvent.setup();
+      const curry = await dish('Chicken curry', '2026-10-16T10:00:00.000Z');
+      const { router } = renderLogRoutes('/?sheet=log');
+      await user.click(await screen.findByRole('button', { name: 'Continue cooking · Chicken curry' }));
+
+      expect(await screen.findByRole('heading', { name: `Cook screen /cook/${curry.id}` })).toBeInTheDocument();
+      expect(router.state.historyAction).toBe('REPLACE');
+      expect(screen.queryByRole('button', { name: 'Cook a meal' })).not.toBeInTheDocument();
+    });
+
+    it('counts several open dishes and opens the one used last', async () => {
+      const user = userEvent.setup();
+      const rice = await dish('Rice', '2026-10-16T11:00:00.000Z');
+      await dish('Chicken curry', '2026-10-16T10:00:00.000Z');
+      renderLogRoutes('/?sheet=log');
+      await user.click(await screen.findByRole('button', { name: 'Continue cooking · 2 dishes' }));
+      expect(await screen.findByRole('heading', { name: `Cook screen /cook/${rice.id}` })).toBeInTheDocument();
+    });
+
+    it('leaves the Pot tile to eating from the fridge', async () => {
+      const user = userEvent.setup();
+      await dish('Chicken curry', '2026-10-16T10:00:00.000Z');
+      renderLogRoutes('/?sheet=log');
+      await screen.findByRole('button', { name: 'Continue cooking · Chicken curry' });
+      await user.click(screen.getByRole('button', { name: 'Pot' }));
+      expect(await screen.findByRole('dialog', { name: 'Pots in the fridge' })).toBeInTheDocument();
+    });
   });
 
   it('makes New pot the main action when nothing is in the fridge', async () => {

@@ -272,6 +272,21 @@ export interface Usual {
   createdAt: Instant;
 }
 
+/** Where an ingredient's weight came from, best first. 'typed' is your own figure. */
+export type GramsFrom = 'label' | 'scale' | 'count' | 'eye' | 'typed';
+
+/** What kind of raw ingredient this is: it decides how its weight changes in the pot. */
+export type IngredientGroup =
+  | 'meat'
+  | 'fish'
+  | 'rawGrain'
+  | 'driedLegume'
+  | 'leafyVeg'
+  | 'otherVeg'
+  | 'liquid'
+  | 'oil'
+  | 'other';
+
 export interface PotIngredient {
   id: Id;
   name: string;
@@ -280,6 +295,17 @@ export interface PotIngredient {
   source: SourceTag;
   /** Oil gets its own chips (2 / 4 / 6 tbsp). */
   isOil?: boolean;
+  /** The amount that went into the pot. With `per100g`, `macros` is always per100g × grams ÷ 100. */
+  grams?: number;
+  /** Per 100 g as weighed (as photographed: bone and skin are in both). */
+  per100g?: Macros;
+  gramsFrom?: GramsFrom;
+  group?: IngredientGroup;
+  /**
+   * The offline reader didn't know the food, so its figure is a flat placeholder, not an estimate
+   * of this food. The row says so until a kcal of yours replaces it. Never set on a photo read.
+   */
+  roughGuess?: boolean;
 }
 
 export interface Pot {
@@ -293,6 +319,16 @@ export interface Pot {
   /** Clears itself after 4 days. */
   expiresOn: LogicalDay;
   createdAt: Instant;
+  /** The cooked weight read from the pot photo; unset when the servings were set by hand. */
+  cookedGrams?: number;
+  /** A small JPEG of the cooked pot as a data URL (at most 16,000 characters). */
+  thumb?: string;
+}
+
+/** Servings a meal item took out of a pot. */
+export interface PotLink {
+  potId: Id;
+  servings: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +365,11 @@ export interface MealItem {
   pendingEstimate?: boolean;
   /** The portion's weight in grams (ml for a drink) as the AI judged it from the photo or the words. */
   portionGrams?: number;
+  /**
+   * Servings this item actually took from a pot. Kept apart from `quantity`: a pot can give less
+   * than the item records (a meal logged again from a pot that was running low).
+   */
+  fromPot?: PotLink;
 }
 
 export type SyncState = 'local' | 'pending' | 'synced';
@@ -362,10 +403,11 @@ export interface MealLog {
   /** Filled in by the check-in ("Fill in a typical one"). */
   isGuess?: boolean;
   /**
-   * A pot serving (method 'pot'): the pot it came out of and how many servings it took, so
-   * deleting the meal puts them back and logging it again takes more. Unset for older pot meals.
+   * @deprecated The old meal-level pot link, on single-pot meals saved before items carried their
+   * own (`MealItem.fromPot`). Never written any more: read links with src/db/potLinks.ts, which
+   * applies this one to the meal's pot item. An edit moves it there.
    */
-  fromPot?: { potId: Id; servings: number };
+  fromPot?: PotLink;
   createdAt: Instant;
   updatedAt: Instant;
   /**

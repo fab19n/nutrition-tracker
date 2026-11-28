@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type Anthropic from '@anthropic-ai/sdk';
 import {
   buildSystemPrompt,
+  ESTIMATE_MODEL,
   estimateMeal,
   readEstimateRequest,
   toItems,
@@ -368,6 +369,26 @@ describe('estimateMeal with a label photo', () => {
     const content = calls[0]?.messages[0]?.content ?? [];
     expect(content.map((c) => c.source?.data ?? c.type)).toEqual(['FOOD', 'LABEL', 'text']);
     expect(content[2]?.text).toContain('The first photo shows the food; the second is its nutrition label.');
+  });
+});
+
+describe('estimateMeal request', () => {
+  // The call a meal makes is shared with the cooking reads: this pins what a meal sends.
+  it('sends the model, fallback, structured output and prompt, and nothing else', async () => {
+    const { client, calls } = recordingClient();
+    const out = await estimateMeal({ text: 'teh o ais' }, { client, catalogue: CATALOGUE });
+    const sent = calls[0] as unknown as Record<string, unknown>;
+    expect(Object.keys(sent)).toEqual(['model', 'max_tokens', 'betas', 'fallbacks', 'output_config', 'system', 'messages']);
+    expect(sent).toMatchObject({
+      model: ESTIMATE_MODEL,
+      max_tokens: 8000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema' } },
+      system: buildSystemPrompt(CATALOGUE),
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'What they ate: teh o ais' }] }],
+    });
+    expect(Object.keys(out)).toEqual(['items', 'questions', 'unmatched', 'method', 'mealName', 'model', 'usage']);
   });
 });
 

@@ -11,6 +11,8 @@ import {
   reestimateIngredient,
   splitRecipe,
   splitRecipeLines,
+  weighedMacros,
+  weightText,
   withIngredientKcal,
 } from './recipe';
 
@@ -438,5 +440,250 @@ describe('editing ingredients', () => {
     expect(kcalPerServing([ayam], 0)).toBe(0);
     expect(kcalPerServing([ayam], Number.NaN)).toBe(0);
     expect(kcalPerServing([ayam, oil], 2)).toBe((ayam.macros.kcal + oil.macros.kcal) / 2);
+  });
+});
+
+describe('weights while cooking', () => {
+  const only = (text: string) => splitRecipe(text, { weights: true })[0] as PotIngredient;
+
+  it('adds no weight or group unless asked, and reads rice as it always has', () => {
+    for (const text of ['500 g ayam', '4 sudu minyak', '2 cups water', '1 tin santan']) {
+      for (const row of splitRecipe(text)) {
+        for (const key of ['grams', 'per100g', 'gramsFrom', 'group']) expect(row, text).not.toHaveProperty(key);
+      }
+    }
+    expect(splitRecipe('2 cawan beras')[0]?.source).toBe('aiGuess');
+  });
+
+  it('gives a typed weight its per-100 g values, with the same kcal as without', () => {
+    for (const text of ['500 g ayam', '1.5 kg kentang', '200 g ikan bilis', '100 g santan', '300 g xyz']) {
+      const row = only(text);
+      expect(row.gramsFrom, text).toBe('typed');
+      expect(row.macros, text).toEqual(weighedMacros(row.per100g!, row.grams));
+    }
+    expect(only('500 g ayam').macros.kcal).toBe(splitRecipe('500 g ayam')[0]?.macros.kcal);
+    expect(only('1.5 kg kentang').grams).toBe(1500);
+    // A weighed guess has no cap: its kcal is always per 100 g × grams.
+    expect(only('5 kg xyz').macros.kcal).toBe(10_000);
+  });
+
+  it('never reads a weight of a dish as that many portions', () => {
+    expect(splitRecipe('300 g kuah dhal')[0]).toMatchObject({ source: 'aiGuess', macros: { kcal: 600 } });
+  });
+
+  it('does not take bayam for a mistyped ayam', () => {
+    expect(splitRecipe('500g bayam')[0]).toMatchObject({ name: 'Bayam', source: 'aiGuess' });
+  });
+
+  it('writes weights', () => {
+    expect([weightText(900), weightText(1500), weightText(4.25)]).toEqual(['900 g', '1,500 g', '4.3 g']);
+  });
+});
+
+describe('editing a weight-based row', () => {
+  const label: PotIngredient = {
+    id: 'w1',
+    name: 'Ayam',
+    amount: '900 g',
+    macros: { kcal: 1800, proteinG: 162, carbsG: 0, fatG: 126 },
+    source: 'label',
+    grams: 900,
+    per100g: { kcal: 200, proteinG: 18, carbsG: 0, fatG: 14 },
+    gramsFrom: 'scale',
+    group: 'meat',
+  };
+
+  it.each([
+    ['450 g', 450, 900],
+    ['450g', 450, 900],
+    ['450', 450, 900],
+    ['0.45 kg', 450, 900],
+    ['0,45 kg', 450, 900],
+    ['1,200 g', 1200, 2400],
+    ['about 600 grams', 600, 1200],
+    ['450 g ayam', 450, 900],
+    ['500 ml', 500, 1000],
+  ])('rescales from its own per-100 g values for "%s"', (amount, grams, kcal) => {
+    const next = reestimateIngredient(label, amount);
+    expect(next).toMatchObject({ grams, gramsFrom: 'typed', source: 'label', per100g: label.per100g, macros: { kcal } });
+  });
+
+  it('waits for a weight when the amount is cleared', () => {
+    const next = reestimateIngredient(label, ' ');
+    expect(next).toMatchObject({ amount: '', per100g: label.per100g, macros: { kcal: 0 } });
+    expect(next).not.toHaveProperty('grams');
+    expect(next).not.toHaveProperty('gramsFrom');
+    expect(reestimateIngredient(next, '900 g').macros).toEqual(label.macros);
+  });
+
+  it('keeps a label or your correction when the text is not a weight, with no old grams', () => {
+    for (const source of ['label', 'yourCorrection'] as const) {
+      const next = reestimateIngredient({ ...label, source }, '1 ekor');
+      expect(next).toMatchObject({ amount: '1 ekor', source, per100g: label.per100g, macros: { kcal: 0 } });
+      expect(next).not.toHaveProperty('grams');
+    }
+  });
+
+  it('lets the catalogue read such text for a guess, and drops every weight field', () => {
+    const next = reestimateIngredient({ ...label, source: 'aiGuess' }, '1 ekor');
+    expect(next).toMatchObject({ amount: '1 ekor', source: 'catalogue', macros: { kcal: 2150 }, group: 'meat' });
+    for (const key of ['grams', 'per100g', 'gramsFrom']) expect(next).not.toHaveProperty(key);
+  });
+
+  it.each(['2 x 500 g', '500 g left over', 'half', 'a bit', '0 g', '200 kg'])('never keeps the old weight for "%s"', (amount) => {
+    const next = reestimateIngredient(label, amount);
+    expect(next.grams).toBeUndefined();
+    expect(next.macros.kcal).toBe(0);
+  });
+
+  it('reads a share of the pack, and cups only for rice and liquids', () => {
+    const packed = { ...label, packGrams: 1000 };
+    expect(reestimateIngredient(packed, 'half')).toMatchObject({ grams: 500, amount: '500 g' });
+    expect(reestimateIngredient(packed, '¼')).toMatchObject({ grams: 250 });
+    expect(reestimateIngredient({ ...label, group: 'rawGrain' as const }, '2 cups')).toMatchObject({ grams: 400 });
+    expect(reestimateIngredient({ ...label, group: 'liquid' as const }, '1 cawan')).toMatchObject({ grams: 250 });
+    expect(reestimateIngredient(label, '1 cup').grams).toBeUndefined();
+    expect(reestimateIngredient(label, '2 tbsp').grams).toBeUndefined();
+  });
+
+  it('keeps a weighed oil row in tablespoons or grams', () => {
+    const [oil] = splitRecipe('4 sudu minyak', { weights: true }) as [PotIngredient];
+    expect(reestimateIngredient(oil, '2 tbsp')).toMatchObject({ isOil: true, amount: '2 tbsp', grams: 27, macros: { kcal: 240 } });
+    expect(reestimateIngredient(oil, '6')).toMatchObject({ grams: 81, macros: { kcal: 720 } });
+    expect(reestimateIngredient(oil, '3 tsp')).toMatchObject({ grams: 13.5 });
+    const grams = reestimateIngredient(oil, '40 g');
+    expect(grams).toMatchObject({ amount: '40 g', grams: 40 });
+    expect(reestimateIngredient(grams, '20')).toMatchObject({ grams: 20 });
+  });
+
+  it('drops a stray weight from a row without per-100 g values', () => {
+    const [chicken] = splitRecipe('1 ekor ayam') as [PotIngredient];
+    const next = reestimateIngredient({ ...chicken, grams: 900, gramsFrom: 'eye' as const }, 'half ekor');
+    expect(next.macros.kcal).toBe(1075);
+    expect(next).not.toHaveProperty('grams');
+    expect(next).not.toHaveProperty('gramsFrom');
+  });
+
+  it('moves the per-100 g values with a kcal correction, so a later weight keeps it', () => {
+    const mine = withIngredientKcal(label, 1000);
+    expect(mine).toMatchObject({ source: 'yourCorrection', grams: 900, macros: { kcal: 1000, proteinG: 90, fatG: 70 } });
+    expect(mine.macros).toEqual(weighedMacros(mine.per100g!, 900));
+    expect(reestimateIngredient(mine, '450 g').macros.kcal).toBe(500);
+    expect(reestimateIngredient(reestimateIngredient(mine, ''), '900').macros.kcal).toBe(1000);
+  });
+
+  it('can correct to nothing and back', () => {
+    const none = withIngredientKcal(label, 0);
+    expect(none.per100g?.kcal).toBe(0);
+    expect(reestimateIngredient(none, '300 g').macros.kcal).toBe(0);
+    const back = withIngredientKcal(none, 90);
+    expect(back.macros.kcal).toBe(90);
+    expect(reestimateIngredient(back, '1800 g').macros.kcal).toBe(180);
+  });
+
+  it('turns a row still waiting for its weight into the figure you typed', () => {
+    const mine = withIngredientKcal(reestimateIngredient(label, ''), 700);
+    expect(mine).toMatchObject({ source: 'yourCorrection', macros: { kcal: 700, proteinG: 63 } });
+    for (const key of ['grams', 'per100g', 'gramsFrom']) expect(mine).not.toHaveProperty(key);
+  });
+});
+
+describe('water, ice and salt only claim a line that is plainly them', () => {
+  // Both readers: the plain one, and the weighed one Type it uses.
+  const both = (text: string) => [splitRecipe(text), splitRecipe(text, { weights: true })].map((rows) => {
+    expect(rows).toHaveLength(1);
+    return rows[0]!;
+  });
+
+  it.each([
+    '500 ml air', '2 cups water', 'air panas', '1 liter air paip', 'air masak', 'air secukupnya', 'hot water', 'cold water',
+    '1 cup warm water', 'boiling water', 'ice water', 'air batu', 'water for boiling', '2 cups water to cook rice',
+    '200 g ais', 'ice cubes', 'ketulan ais', 'air ais',
+    '1 sudu garam', 'garam secukupnya', 'garam halus', 'garam kasar', 'sea salt', 'salt to taste', 'sikit garam', '1 pinch of salt', 'air garam',
+    '2 cawan air suam', 'air kosong', 'air sejuk 4 cups',
+    // Measures the reader has no unit for stay among the words.
+    '6 gelas air', '2 glasses water', '2 mangkuk air', '1 jug water', '1 botol air', '2 senduk air', '2 cups ice', 'a handful of ice',
+    'a splash of water', '1 dash of salt', 'secubit garam', 'air sikit lagi', 'room temperature water', 'garam untuk perap ikan',
+  ])('still counts "%s" as nothing', (text) => {
+    for (const row of both(text)) expect(row.macros.kcal).toBe(0);
+  });
+
+  it.each([
+    '1 kg sotong air', '500g kangkung air', '500 g ikan air tawar', '300 ml coconut water', '200 ml air santan',
+    '200 g water chestnuts', '200 ml tamarind water', '200 ml air asam jawa', '200 ml rose water', '200 ml rice water', '200 ml air beras',
+    '200 g ikan masin garam', '200 g salt fish', '200 g ikan garam',
+    '200 g ice cream', '200 g ais krim', '2 scoops ice cream',
+    '100 g wafer',
+  ])('never reads "%s" as water, salt or ice', (text) => {
+    for (const row of both(text)) {
+      expect(['Air', 'Ais', 'Garam']).not.toContain(row.name);
+      expect(row.macros.kcal).toBeGreaterThan(0);
+    }
+  });
+
+  it('reads coconut water and coconut milk as what they are, with a measured amount too', () => {
+    for (const row of both('300 ml coconut water')) expect(row.name).toBe('Air kelapa');
+    for (const row of both('200 ml air santan')) expect(row.name).toBe('Santan');
+  });
+
+  it('reads garam masala as spices, not salt', () => {
+    for (const row of both('2 sudu garam masala')) expect(row.name).toBe('Rempah and bawang');
+  });
+
+  it.each(['500 ml chicken stock', '500 ml stock ayam', '500 ml air ayam', '500 ml air rebusan ayam'])('doesn’t count "%s" as a chicken', (text) => {
+    for (const row of both(text)) {
+      expect(row.name).not.toBe('Ayam');
+      // Not known, so it says it's a rough guess.
+      expect(row.source).toBe('aiGuess');
+    }
+  });
+
+  // Chicken is a chicken whatever it was washed, soaked or cooked with.
+  it.each([
+    '1 ekor ayam lumur air asam jawa', '1 kg ayam rendam air kunyit', '1 kg ayam perap air asam jawa', '1 kg ayam kari air sikit',
+    '1 kg ayam basuh air garam kunyit', '1 kg chicken soaked in turmeric water', '500 g chicken in tamarind water', 'chicken 1kg washed with turmeric water',
+    '1 ekor ayam cuci air garam', '1 ekor ayam cuci dengan air', '1 ekor ayam dalam air', '1 ekor ayam air fryer', '1 kg chicken air fryer',
+    '500 g ayam toskan air', '1 ekor ayam buang air', '1 ekor ayam air sejuk', '1 kg ayam air sejuk', '8 ketul ayam air kunyit',
+  ])('keeps the chicken in "%s"', (text) => {
+    for (const row of both(text)) {
+      expect(row.name).toBe('Ayam');
+      expect(row.macros.kcal).toBeGreaterThanOrEqual(500);
+    }
+  });
+
+  it('keeps a chicken that shares a pasted line with a spice line', () => {
+    const rows = splitRecipe('rempah kari, 1 ekor ayam lumur air asam jawa', { weights: true });
+    expect(rows.map((r) => r.name)).toEqual(['Rempah and bawang', 'Ayam']);
+  });
+
+  it('keeps a chicken with its own weight right after the word "stock"', () => {
+    for (const row of both('kari stock 1 kg ayam')) expect(row.name).toBe('Ayam');
+  });
+
+  it.each(['ikan gulai', '500 g daging gulai', 'gulab jamun'])('doesn’t take "%s" for a mistyped gula', (text) => {
+    for (const row of both(text)) expect(row.name).not.toBe('Gula');
+  });
+
+  // The food after "for" has its own amount, so it is going in too.
+  it.each([
+    'salt to marinate 500 g fish', 'garam untuk perap 1 kg ikan', 'salt for 1 kg mutton', 'salt to taste 1 kg mutton', 'salt to coat 500 g prawns',
+    'water to boil 500 g mutton', 'air untuk rebus 500 g daging', 'water for 1 kg mutton', 'water for soaking 2 cups rice', 'air buat 1 cawan santan',
+    'ice for 2 cups yogurt',
+  ])('doesn’t drop the weighed food in "%s"', (text) => {
+    for (const row of both(text)) expect(row.macros.kcal).toBeGreaterThan(0);
+  });
+
+  it.each([
+    'garam secukup rasa', 'garam secukup', 'garam ikut rasa', 'garam ikut selera', 'garam sesuai rasa', 'garam secukupnya sahaja', 'garam sikit je',
+    'air je', 'air sikit saja', 'air tawar', 'air suam kuku', 'air minum', 'ais hancur', 'segelas air', 'semangkuk air', 'air utk rebus',
+    'air utk kuah', 'garam utk perap', 'garam iodin', 'garam beriodin', 'garam laut', 'garam himalaya', 'air jika perlu', '1 camca garam',
+    'air 1 mug', 'air hangat', 'air tapis', 'salt as needed', 'water as required', 'salt according to taste', 'salt as per taste', 'salt or to taste',
+    'salt as desired', 'enough water', 'just water', 'salt only', 'normal water', 'distilled water', 'cooled boiled water', 'very hot water',
+    'kosher salt', 'black salt', 'cooking salt', 'sea salt flakes', 'ice blocks', 'a bit of salt', '2 big cups water', 'room temp water',
+    '500 ml water or as needed', '2 cups water or more', 'approximately 500 ml water', '2 cups water (approximately)', '500 ml air atau secukupnya',
+    '1 litre water roughly', 'water 1 litre or so', '1 litre normal water', 'water 2 cups only', 'another 2 cups water', '1 small spoon salt',
+    '1 big glass water', '500 ml water to cook rice',
+  ])('counts the everyday wording "%s" as nothing', (text) => {
+    for (const row of both(text)) expect(row.macros.kcal).toBe(0);
   });
 });

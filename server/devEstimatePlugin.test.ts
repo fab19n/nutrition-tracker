@@ -3,7 +3,8 @@
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
-import { EstimateError, type EstimateInput, type EstimateOutput } from '../supabase/functions/estimate/core';
+import type { AnyEstimateInput, AnyEstimateOutput } from '../supabase/functions/estimate/cook';
+import { EstimateError, type EstimateOutput } from '../supabase/functions/estimate/core';
 import { createDevEstimateMiddleware, isAcceptedContentType, isSameOriginRequest, type DevEstimateDeps } from './devEstimatePlugin';
 
 const OUTPUT: EstimateOutput = {
@@ -19,8 +20,8 @@ const OUTPUT: EstimateOutput = {
 const DEV = 'http://localhost:5173';
 const SAME_ORIGIN = { host: 'localhost:5173', origin: DEV, 'sec-fetch-site': 'same-origin' };
 
-function request(method: string, headers: IncomingHttpHeaders, body = ''): IncomingMessage {
-  return Object.assign(Readable.from(body === '' ? [] : [Buffer.from(body)]), { method, headers, url: '/' }) as unknown as IncomingMessage;
+function request(method: string, headers: IncomingHttpHeaders, body: string | Buffer = ''): IncomingMessage {
+  return Object.assign(Readable.from(body.length === 0 ? [] : [Buffer.from(body)]), { method, headers, url: '/' }) as unknown as IncomingMessage;
 }
 
 interface Captured {
@@ -49,10 +50,10 @@ function response(): Captured {
 }
 
 function setup(overrides: Partial<DevEstimateDeps> = {}) {
-  const estimate = vi.fn(async (_input: EstimateInput) => OUTPUT);
+  const estimate = vi.fn(async (_input: AnyEstimateInput): Promise<AnyEstimateOutput> => OUTPUT);
   const logger = { info: vi.fn(), error: vi.fn() };
   const handle = createDevEstimateMiddleware({ apiKey: 'sk-test', estimate, logger, ...overrides });
-  const call = async (method: string, headers: IncomingHttpHeaders, body = '') => {
+  const call = async (method: string, headers: IncomingHttpHeaders, body: string | Buffer = '') => {
     const out = response();
     await handle(request(method, headers, body), out.res);
     return out;
@@ -107,6 +108,74 @@ describe('dev estimate endpoint', () => {
     expect(out.json()).toEqual(OUTPUT);
     expect(estimate).toHaveBeenCalledWith(expect.objectContaining({ text: 'nasi lemak' }));
     expect(logger.info).toHaveBeenCalled();
+  });
+
+  it("logs a meal's item count and tokens", async () => {
+    const { call, logger } = setup();
+    await call('POST', { ...SAME_ORIGIN, 'content-type': 'application/json' }, MEAL);
+    expect(logger.info).toHaveBeenCalledWith('[estimate] 0 items · in 1 · out 1');
+  });
+
+  /** A cooking photo as the app posts it. */
+  async function photoPost(fields: Record<string, unknown>): Promise<{ headers: IncomingHttpHeaders; body: Buffer }> {
+    const form = new FormData();
+    form.append('request', JSON.stringify(fields));
+    form.append('photo', new File([new Uint8Array([1, 2, 3])], 'photo.jpg', { type: 'image/jpeg' }));
+    const encoded = new Request('http://localhost/', { method: 'POST', body: form });
+    return {
+      headers: { ...SAME_ORIGIN, 'content-type': encoded.headers.get('content-type') ?? '' },
+      body: Buffer.from(await encoded.arrayBuffer()),
+    };
+  }
+
+  const usage = OUTPUT.usage;
+  const food = {
+    name: 'Bayam',
+    gramsSeen: 200,
+    packGrams: null,
+    gramsFrom: 'eye' as const,
+    count: null,
+    per100g: { kcal: 23, proteinG: 3, carbsG: 4, fatG: 0 },
+    per100From: 'estimate' as const,
+    group: 'leafyVeg' as const,
+    duplicateOf: null,
+    confidence: 'high' as const,
+  };
+  const cooked = {
+    kind: 'pot' as const,
+    isCookedFood: true,
+    dishName: 'Dhal',
+    cookedGrams: { low: 900, likely: 1100, high: 1300 },
+    servingGrams: 150,
+    basis: 'Judged from the ladle.',
+    notInList: [],
+    confidence: 'medium' as const,
+    model: 'm',
+    usage,
+  };
+  const cases: [Record<string, unknown>, AnyEstimateOutput, string][] = [
+    [{ kind: 'ingredient', already: [] }, { kind: 'ingredient', foods: [food, food], model: 'm', usage }, 'ingredient photo, 2 foods'],
+    [{ kind: 'pot', ingredients: [] }, cooked, 'pot photo, about 1100 g cooked'],
+    [{ kind: 'pot', ingredients: [] }, { ...cooked, isCookedFood: false }, 'pot photo, no cooked food'],
+  ];
+
+  it.each(cases)('passes a cooking request on and logs what came back (%#)', async (fields, output, line) => {
+    const { call, estimate, logger } = setup();
+    estimate.mockResolvedValue(output);
+    const { headers, body } = await photoPost(fields);
+    const out = await call('POST', headers, body);
+    expect(out.status()).toBe(200);
+    expect(out.json()).toEqual(output);
+    expect(estimate).toHaveBeenCalledWith(expect.objectContaining({ kind: fields.kind, image: { mediaType: 'image/jpeg', base64: 'AQID' } }));
+    expect(logger.info).toHaveBeenCalledWith(`[estimate] ${line} · in 1 · out 1`);
+  });
+
+  it('answers 400 for a cooking request without a photo', async () => {
+    const { call, estimate } = setup();
+    const out = await call('POST', { ...SAME_ORIGIN, 'content-type': 'application/json' }, '{"kind":"ingredient"}');
+    expect(out.status()).toBe(400);
+    expect(out.json()).toMatchObject({ code: 'bad_request' });
+    expect(estimate).not.toHaveBeenCalled();
   });
 
   it('answers the app opened by LAN address, and local scripts without browser headers', async () => {

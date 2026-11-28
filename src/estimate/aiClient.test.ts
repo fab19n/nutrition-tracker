@@ -1,6 +1,7 @@
 import type { Place } from '@/domain/types';
 import { EstimateUnavailableError, createAiEstimator, postEstimate, readEstimateUrl, type PostEstimateOptions } from './aiClient';
 import { parseEstimateResponse } from './aiResponse';
+import { getEstimator } from './service';
 
 /** Stands in for the Supabase session (src/auth/session.ts): unconfigured unless a test says so. */
 const session = vi.hoisted(() => ({
@@ -213,6 +214,53 @@ describe('postEstimate', () => {
   it('keeps the HTTP status', async () => {
     const failing = postEstimate({ text: 'teh tarik' }, options(vi.fn<typeof fetch>(async () => jsonResponse({}, 502))));
     await expect(failing).rejects.toMatchObject({ reason: 'http', status: 502 });
+  });
+
+  /** The endpoint's answer once the hourly limit is used up. */
+  const limited =
+    (retryAfter?: string): typeof fetch =>
+    async () =>
+      new Response(JSON.stringify({ code: 'rateLimited' }), { status: 429, headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter } });
+
+  it('says it hit the hourly limit on a 429, with when to try again', async () => {
+    const failing = postEstimate({ text: 'teh tarik' }, options(limited('1740')));
+    await expect(failing).rejects.toBeInstanceOf(EstimateUnavailableError);
+    await expect(failing).rejects.toMatchObject({ reason: 'rateLimited', status: 429, retryAfterSeconds: 1740 });
+  });
+
+  it.each([
+    ['1', 1],
+    ['0', 0],
+    [' 60 ', 60],
+    [undefined, undefined],
+    ['', undefined],
+    ['soon', undefined],
+    ['-5', undefined],
+    ['1.5', undefined],
+    ['Wed, 21 Oct 2026 07:28:00 GMT', undefined],
+    ['9'.repeat(40), undefined],
+  ])('reads Retry-After %j as %s seconds', async (header, seconds) => {
+    const error = await postEstimate({ text: 'teh tarik' }, options(limited(header))).catch((e: unknown) => e);
+    expect(error).toMatchObject({ reason: 'rateLimited' });
+    expect((error as EstimateUnavailableError).retryAfterSeconds).toBe(seconds);
+  });
+
+  it('gives no retry time for other HTTP errors, whatever their headers say', async () => {
+    const busy: typeof fetch = async () => new Response('{}', { status: 503, headers: { 'Retry-After': '30' } });
+    const error = await postEstimate({ text: 'teh tarik' }, options(busy)).catch((e: unknown) => e);
+    expect(error).toMatchObject({ reason: 'http', status: 503 });
+    expect((error as EstimateUnavailableError).retryAfterSeconds).toBeUndefined();
+  });
+
+  it('falls back to the local estimate when the meal flow hits the limit', async () => {
+    const estimator = getEstimator({ url: URL, fetch: limited('60'), isOnline: () => true, newId: sequentialIds() });
+    const typed = await estimator.estimate({ text: 'durian crepe' }, { personal: [] });
+    expect(typed).toMatchObject({ method: 'local', aiSkipped: 'rateLimited' });
+    expect(typed.items.map((i) => i.name)).toEqual(['Durian crepe']);
+
+    const photo = await estimator.estimate({ photo: new Blob(['jpeg'], { type: 'image/jpeg' }) }, { personal: [] });
+    expect(photo).toMatchObject({ method: 'local', aiSkipped: 'rateLimited' });
+    expect(photo.items).toMatchObject([{ name: 'Meal from photo', pendingEstimate: true }]);
   });
 
   it('times out', async () => {

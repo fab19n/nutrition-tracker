@@ -24,6 +24,24 @@
   display: none;
 }
 
+/* "Cook a meal" / "Continue cooking · Chicken curry": a long dish name wraps instead of widening the sheet.
+   Two classes: outweighs Button's fixed height and nowrap. */
+.body .cook {
+  flex: none;
+  height: auto;
+  min-height: 52px;
+  margin-top: var(--gap-stack);
+  padding-top: 8px;
+  padding-bottom: 8px;
+  white-space: normal;
+}
+
+.cookLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
 /* "AT NASI KANDAR NEAR HOME": the prototype sets this section label at 12px. */
 .heading {
   margin: 0;
@@ -112,6 +130,18 @@
   font-size: 16px;
   font-weight: 600;
   line-height: 1.3;
+}
+
+/* "Make my plate" above the pots, when there are two or more. */
+.makePlate {
+  margin-bottom: 12px;
+}
+
+.makePlateNote {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
 }
 
 /* "Manage usuals" / "New pot · All pots" under a nested sheet's list. */

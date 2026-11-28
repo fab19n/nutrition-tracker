@@ -1,4 +1,4 @@
-import { CookingPot, Plus } from 'lucide-react';
+import { CookingPot, Plus, Soup } from 'lucide-react';
 import { BottomSheet, SheetTitle } from '@/components/BottomSheet/BottomSheet';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { Button } from '@/components/ui/Button';
@@ -28,19 +28,29 @@ export interface PotsSheetProps {
   onLog: (pot: Pot) => void;
   /** A serving is being saved: the buttons wait, so a double tap logs one serving. */
   busy?: boolean;
-  /** Opens S27 New pot. The main action when nothing is in the fridge. */
+  /** "New pot": cooking a meal. The main action when nothing is in the fridge. */
   onNewPot?: () => void;
+  /** Opens Make my plate (one meal from several pots): offered when two or more pots are here. */
+  onMakePlate?: () => void;
   /** Opens S26 Pots (saved recipes, Cook again). */
   onAllPots?: () => void;
 }
 
 /** Pots still in the fridge (C38), each logged a serving at a time. */
-export function PotsSheet({ open, onClose, pots, onLog, busy = false, onNewPot, onAllPots }: PotsSheetProps) {
+export function PotsSheet({ open, onClose, pots, onLog, busy = false, onNewPot, onMakePlate, onAllPots }: PotsSheetProps) {
   const empty = pots.length === 0;
   return (
     <BottomSheet open={open} onClose={onClose} title="Pots in the fridge">
       <SheetTitle>Pots in the fridge</SheetTitle>
       <div className={styles.sheetBody}>
+        {pots.length >= 2 && onMakePlate ? (
+          <div className={styles.makePlate}>
+            <Button size="md" icon={<Soup size={18} strokeWidth={2} />} disabled={busy} onClick={onMakePlate}>
+              Make my plate
+            </Button>
+            <p className={styles.makePlateNote}>One meal from several pots</p>
+          </div>
+        ) : null}
         {empty ? (
           <EmptyState
             icon={<CookingPot size={24} strokeWidth={2} />}

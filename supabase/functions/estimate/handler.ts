@@ -3,13 +3,18 @@
  * estimate itself. Runtime-agnostic; ./index.ts injects the Deno pieces (supabase-js verification,
  * the Anthropic client, secrets) and the Node tests inject fakes.
  *
+ * A request's `kind` picks the estimate: a meal (or no kind), 'ingredient' or 'pot' (./cook.ts).
+ * All kinds share the sign-in check and the one rate limit.
+ *
  * Responses (JSON, with CORS headers for allowed origins):
- *   204 preflight · 200 EstimateOutput · 400/413/422/502 { error, code } from core.ts
+ *   204 preflight · 200 EstimateOutput, IngredientOutput or PotOutput · 400/413/422/502 { error, code }
+ *   from core.ts and cook.ts
  *   401 { code: 'notSignedIn' } · 403 { code: 'forbidden' } · 429 { code: 'rateLimited' } + Retry-After
  *   503 { code: 'upstream' } when sign-in can't be checked · 500 { code: 'upstream' } otherwise
  */
 import { authorize, corsHeaders, type ListSetting, type RateLimiter, type VerifyToken } from './auth.ts';
-import { EstimateError, readEstimateRequest, type EstimateInput, type EstimateOutput } from './core.ts';
+import { readAnyRequest, type AnyEstimateInput, type AnyEstimateOutput } from './cook.ts';
+import { EstimateError } from './core.ts';
 
 export interface EstimateHandlerSettings {
   /** ALLOWED_EMAILS: who may use AI estimates. Empty = nobody. */
@@ -20,7 +25,7 @@ export interface EstimateHandlerSettings {
 
 export interface EstimateHandlerDeps {
   verify: VerifyToken;
-  estimate: (input: EstimateInput) => Promise<EstimateOutput>;
+  estimate: (input: AnyEstimateInput) => Promise<AnyEstimateOutput>;
   limiter: RateLimiter;
   /** Read on every request, so changed secrets apply without a redeploy. */
   settings: () => EstimateHandlerSettings;
@@ -49,9 +54,9 @@ export function createEstimateHandler(deps: EstimateHandlerDeps): (req: Request)
       });
     }
 
-    let input: EstimateInput;
+    let input: AnyEstimateInput;
     try {
-      input = await readEstimateRequest(req);
+      input = await readAnyRequest(req);
     } catch (error) {
       if (error instanceof EstimateError) return json({ error: error.message, code: error.code }, error.status);
       return json({ error: 'The request could not be read.', code: 'bad_request' }, 400);

@@ -1,0 +1,801 @@
+/*
+ * Cook a meal: the cooking screen. Used with messy hands, so every control is at least 44px, and
+ * nothing scrolls sideways at 360px.
+ */
+
+/* The Snap bar floats over the bottom edge: --footer-space is its height (CaptureBar). */
+.screen {
+  padding-bottom: calc(var(--footer-space, 100px) + 32px);
+}
+
+.plain {
+  padding-bottom: 40px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+  padding: 14px var(--pad-card-x) 0;
+}
+
+/* "Continue cooking · <a long dish name>" wraps rather than pushing the screen sideways. */
+.block button {
+  height: auto;
+  min-height: 48px;
+  padding-block: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Header: back, dish name, rename ---------- */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* As tall as the name field, so nothing below moves when renaming starts or ends. */
+  min-height: 56px;
+  padding: 4px var(--pad-card-x) 0;
+}
+
+.back {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card);
+}
+
+.back::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.iconButton {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.iconButton:active {
+  background: var(--card2);
+}
+
+.nameForm {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nameForm .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.nameSave {
+  flex: none;
+  min-height: 48px;
+}
+
+/* ---------- Tabs: one per dish. They wrap, so none hides off the side. ---------- */
+
+.tabs {
+  list-style: none;
+  margin: 0;
+  padding: 12px var(--pad-card-x) 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-stack);
+}
+
+.tabs > li {
+  display: flex;
+  max-width: 100%;
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 52px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: var(--r-tile);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.tabName {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.tabDetail {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+/* The current dish: a heavy ring, a heavier name and a bar under it, so colour isn't the only sign. */
+.tabCurrent {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent), inset 0 -5px 0 var(--accent);
+}
+
+.tabCurrent .tabName {
+  font-weight: 800;
+  color: var(--accent-text);
+}
+
+.newTab {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px dashed var(--dash);
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+/* ---------- Notices and headings ---------- */
+
+.notice {
+  padding: 12px var(--pad-card-x) 0;
+}
+
+.hint {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.fromRecipe {
+  margin: 12px var(--pad-text-x) 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.heading {
+  margin: 0;
+  padding: 18px var(--pad-text-x) 8px;
+}
+
+.heading:focus {
+  outline: none;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--pad-card-x);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+}
+
+.rows > li {
+  scroll-margin-top: 16px;
+  scroll-margin-bottom: calc(var(--footer-space, 100px) + 16px);
+  animation: km-up var(--dur-enter) var(--ease) both;
+}
+
+.rows > li:focus {
+  outline: none;
+}
+
+.rows > li:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: var(--r-card);
+}
+
+.empty {
+  margin: 0 var(--pad-card-x);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ---------- Ingredient row ---------- */
+
+.rowHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rowName {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  margin-left: 4px;
+  vertical-align: 2px;
+}
+
+.rowKcal {
+  flex: none;
+  max-width: 45%;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.rowKcalNone {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--amber-text);
+}
+
+.rowLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.weight {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--r-inset);
+  background: var(--card2);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.weight svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.flag {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--amber-text);
+}
+
+.flag svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.question {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.questionText {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.questionNote {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-stack);
+}
+
+.choice {
+  flex: 1 1 56px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: var(--r-tile);
+  background: var(--chip);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.choiceWide {
+  flex-basis: 96px;
+  font-size: 15px;
+}
+
+.choiceOn {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.checkButton {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--r-tile);
+  background: var(--amber-soft);
+  color: var(--amber-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* ---------- Photo row ---------- */
+
+.photoHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.photoText {
+  min-width: 0;
+}
+
+.photoStatus {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.photoDetail {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.photoProblem {
+  color: var(--amber-text);
+  font-weight: 600;
+}
+
+.reading {
+  animation: km-pulse 1.4s ease-in-out infinite;
+}
+
+/* Two to a line, and one alone takes the whole line; labels wrap rather than push past the card. */
+.photoActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-stack);
+  margin-top: 10px;
+}
+
+.photoActions button {
+  flex: 1 1 130px;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 48px;
+  padding: 6px 12px;
+  white-space: normal;
+}
+
+/* ---------- Total, Done cooking, Discard ---------- */
+
+.total {
+  margin: 14px var(--pad-card-x) 0;
+}
+
+.totalRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.totalLabel {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.totalValue {
+  margin: 0;
+}
+
+.totalNote {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+  padding: 14px var(--pad-card-x) 0;
+}
+
+.actions button {
+  height: auto;
+  min-height: 52px;
+  padding-block: 8px;
+  white-space: normal;
+}
+
+.left {
+  margin: 14px var(--pad-card-x) 0;
+  scroll-margin-bottom: calc(var(--footer-space, 100px) + 16px);
+  padding: 12px 14px;
+  border-radius: var(--r-card);
+  background: var(--amber-soft);
+  color: var(--amber-text);
+}
+
+.leftTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.leftList {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.leftItem {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--r-inset);
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.leftItem svg {
+  flex: none;
+}
+
+p.leftItem {
+  margin: 0;
+}
+
+button.discard {
+  color: var(--danger);
+}
+
+/* ---------- The Snap bar ---------- */
+
+.bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  max-width: var(--app-max-width);
+  margin: 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: var(--gap-stack);
+  padding: 10px var(--pad-card-x) calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+/* Buttons of these sizes are full width by themselves: here they share the line. */
+.bar .snap {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 64px;
+  padding: 8px 16px;
+  font-size: 17px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.bar .typeIt {
+  flex: none;
+  width: auto;
+  height: auto;
+  min-height: 64px;
+  padding: 8px 18px;
+}
+
+.file {
+  display: none;
+}
+
+/* ---------- Sheets ---------- */
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.sheetBody:focus {
+  outline: none;
+}
+
+.sheetLead {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+}
+
+.menuButton {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-radius: var(--r-tile);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.menuButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.menuButton svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.menuText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.menuDetail {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.menuDanger,
+.menuDanger svg {
+  color: var(--danger);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.input,
+.textarea {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 0;
+  outline: none;
+  border-radius: var(--r-tile);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.textarea {
+  min-height: 108px;
+  padding: 14px 16px;
+  resize: vertical;
+  border-radius: var(--r-card);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.input:focus-visible,
+.textarea:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.invalid,
+.invalid:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+.error {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--danger);
+}
+
+.formActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+}
+
+.formActions button {
+  height: auto;
+  min-height: 52px;
+  padding-block: 8px;
+  white-space: normal;
+}
+
+/* ---------- Split between pots ---------- */
+
+.shares {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.share {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap-stack);
+}
+
+.share > .field {
+  flex: 1;
+}
+
+.suffixed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.suffixed .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.suffix {
+  flex: none;
+  min-width: 1ch;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.halfButton {
+  flex: none;
+  min-width: 56px;
+  min-height: 52px;
+  border-radius: var(--r-tile);
+  background: var(--chip);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.shareStatus {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- After saving ---------- */
+
+.saved {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+  padding: 18px var(--pad-card-x) 0;
+}
+
+.savedTitle {
+  margin: 0;
+  padding: 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.savedTitle:focus {
+  outline: none;
+}
+
+.saved button {
+  height: auto;
+  min-height: 52px;
+  padding-block: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

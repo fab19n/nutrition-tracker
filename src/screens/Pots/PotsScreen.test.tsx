@@ -1,9 +1,12 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { addTypedRows, createCook, renameCook } from '@/cook/actions';
 import { loadDemoData, resetAll } from '@/db/actions';
 import { db } from '@/db/db';
+import { createPot } from '@/db/pots';
 import { DEMO_IDS } from '@/db/seed/demo';
 import { mealMacros } from '@/domain/meal';
+import { splitRecipe } from '@/estimate/recipe';
 import { resetUiState, useUiStore } from '@/state/ui';
 import { SLOW, renderPots } from './testRouter';
 
@@ -90,13 +93,70 @@ describe('PotsScreen (S26)', () => {
     const user = userEvent.setup();
     const router = renderPots('/more/pots');
     await user.click(await screen.findByRole('button', { name: 'Cook Kari ayam again' }, SLOW));
-    expect(router.state.location.pathname).toBe('/more/pots/new');
+    expect(router.state.location.pathname).toBe('/cook/new');
     expect(router.state.location.search).toBe(`?recipe=${KARI_AYAM}`);
 
     await router.navigate('/more/pots');
     await user.click(await screen.findByRole('button', { name: 'New pot' }, SLOW));
-    expect(router.state.location.pathname).toBe('/more/pots/new');
+    expect(router.state.location.pathname).toBe('/cook/new');
     expect(router.state.location.search).toBe('');
+  });
+
+  it('lists the dishes still cooking, each with the day it started and a way back', async () => {
+    const user = userEvent.setup();
+    const curry = await createCook();
+    await addTypedRows(curry.id, '1 ekor ayam, 1 tin santan');
+    await renameCook(curry.id, 'Chicken curry');
+    await db.cooks.update(curry.id, { startedAt: '2026-10-14T04:00:00.000Z', updatedAt: '2026-10-14T04:00:00.000Z' });
+    const dhal = await createCook();
+    await renameCook(dhal.id, 'Dhal');
+    // A blank one isn't a dish yet.
+    await createCook();
+    const router = renderPots('/more/pots');
+
+    const list = await screen.findByRole('list', { name: 'Cooking now' }, SLOW);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(list).getByText('Started Wed · 2 ingredients')).toBeInTheDocument();
+    expect(within(list).getByText('Started today · no ingredients yet')).toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: 'Continue cooking Chicken curry' }));
+    expect(router.state.location.pathname).toBe(`/cook/${curry.id}`);
+  });
+
+  it('shows a dish still cooking even before there is any pot', async () => {
+    await db.pots.clear();
+    const cook = await createCook();
+    await addTypedRows(cook.id, '3 kentang');
+    renderPots('/more/pots');
+    expect(await screen.findByRole('button', { name: `Continue cooking ${cook.name}` }, SLOW)).toBeInTheDocument();
+    expect(screen.getByText('Started today · 1 ingredient')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cooked a big pot?' })).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing in the fridge right now.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New pot' })).toBeInTheDocument();
+  });
+
+  it('offers Make my plate once two pots have servings', async () => {
+    const user = userEvent.setup();
+    const router = renderPots('/more/pots');
+    await screen.findByRole('button', { name: 'Log 1 serving of Kari ayam' }, SLOW);
+    expect(screen.queryByRole('button', { name: 'Make my plate' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Cooking now' })).not.toBeInTheDocument();
+
+    await createPot({
+      name: 'Nasi putih',
+      recipeText: '',
+      ingredients: splitRecipe('2 cawan beras'),
+      servings: 4,
+      cookedGrams: 1200,
+      thumb: 'data:image/jpeg;base64,/9j/4AAQ',
+    });
+    await user.click(await screen.findByRole('button', { name: 'Make my plate' }, SLOW));
+    expect(router.state.location.pathname).toBe('/log/pots');
+
+    // A pot with a picture shows it on its card.
+    await router.navigate('/more/pots');
+    await screen.findByRole('button', { name: 'Log 1 serving of Nasi putih' }, SLOW);
+    expect(card('Nasi putih').querySelector('img')).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/4AAQ');
+    expect(card('Kari ayam').querySelector('img')).toBeNull();
   });
 
   it('shows a pot on its last day as clearing today', async () => {
@@ -119,10 +179,10 @@ describe('PotsScreen (S26)', () => {
     await db.pots.clear();
     const router = renderPots('/more/pots');
     expect(await screen.findByRole('heading', { name: 'Cooked a big pot?' }, SLOW)).toBeInTheDocument();
-    expect(screen.getByText('Type the recipe once and log servings in one tap.')).toBeInTheDocument();
+    expect(screen.getByText('Photograph or type what goes in, then log servings in one tap.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Active pots' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'New pot' }));
-    expect(router.state.location.pathname).toBe('/more/pots/new');
+    expect(router.state.location.pathname).toBe('/cook/new');
   });
 
   it('goes back to More', async () => {

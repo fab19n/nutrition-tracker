@@ -59,6 +59,8 @@ export interface PotCardProps {
   busy?: boolean;
   /** Heading level of the name inside its list. */
   headingLevel?: 2 | 3;
+  /** The pot's small picture (a data URL), in place of the pot icon. */
+  thumb?: string;
 }
 
 /**
@@ -77,6 +79,7 @@ export function PotCard({
   onOpen,
   busy = false,
   headingLevel = 3,
+  thumb,
 }: PotCardProps) {
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   const cleared = state === 'cleared';
@@ -87,7 +90,7 @@ export function PotCard({
     <Card radius="card" padding="14px 16px" className={[styles.card, cleared ? styles.cleared : '', onOpen ? styles.pressable : ''].filter(Boolean).join(' ')}>
       <div className={styles.head}>
         <span className={styles.icon} aria-hidden="true">
-          <CookingPot size={20} strokeWidth={2} />
+          {thumb ? <img className={styles.thumb} src={thumb} alt="" /> : <CookingPot size={20} strokeWidth={2} />}
         </span>
         <div className={styles.text}>
           <Heading className={styles.name}>

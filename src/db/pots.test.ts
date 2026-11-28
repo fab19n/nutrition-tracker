@@ -3,9 +3,13 @@ import { createActions } from '@/db/actions';
 import { createDb, type KiraMakanDb } from '@/db/db';
 import { listActivePots } from '@/db/repo';
 import { DEMO_EXPECTED, DEMO_IDS } from '@/db/seed/demo';
+import { setDemoClock } from '@/domain/clock';
 import { mealMacros } from '@/domain/meal';
+import type { PotIngredient } from '@/domain/types';
 import { splitRecipe } from '@/estimate/recipe';
 import {
+  POT_THUMB_MAX_CHARS,
+  SHARED_SERVING_CHOICES,
   cookAgainIn,
   createPotIn,
   deletePotIn,
@@ -14,6 +18,8 @@ import {
   lookupPot,
   potServingKcal,
   potState,
+  someoneElseHadIn,
+  type NewPotInput,
 } from './pots';
 
 const KARI_AYAM = DEMO_IDS.pots.kariAyam;
@@ -101,6 +107,204 @@ describe('saved recipes and cook again', () => {
     // The old pot is untouched.
     expect((await db.pots.get(KARI_AYAM))?.servingsLeft).toBe(3);
     await expect(cookAgainIn(db, 'pot-missing')).rejects.toThrow(/not found/);
+  });
+});
+
+describe('weights, cooked weight and picture', () => {
+  const weighed: PotIngredient = {
+    id: 'w1',
+    name: 'Ayam',
+    amount: '900 g',
+    macros: { kcal: 1800, proteinG: 162, carbsG: 0, fatG: 126 },
+    source: 'aiGuess',
+    grams: 900,
+    per100g: { kcal: 200, proteinG: 18, carbsG: 0, fatG: 14 },
+    gramsFrom: 'scale',
+    group: 'meat',
+  };
+  /** A row that asks "How much went in?" has per-100 g values and no weight yet. */
+  const unanswered: PotIngredient = {
+    id: 'w2',
+    name: 'Minyak masak',
+    amount: '',
+    macros: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+    source: 'label',
+    isOil: true,
+    per100g: { kcal: 884, proteinG: 0, carbsG: 0, fatG: 100 },
+    gramsFrom: 'label',
+    group: 'oil',
+  };
+  const input = (extra: Partial<NewPotInput> = {}): NewPotInput => ({
+    name: 'Ayam masak merah',
+    recipeText: '',
+    ingredients: [weighed, unanswered],
+    servings: 5,
+    ...extra,
+  });
+  const jpeg = (length: number) => 'data:image/jpeg;base64,'.padEnd(length, 'A');
+
+  it('keeps each ingredient’s weight, per-100 g values and group, as copies', async () => {
+    const pot = await createPotIn(db, input());
+    expect(pot.ingredients).toEqual([weighed, unanswered]);
+    expect(pot.ingredients[0]?.per100g).not.toBe(weighed.per100g);
+    expect(pot.ingredients[1]).not.toHaveProperty('grams');
+    expect((await db.pots.get(pot.id))?.ingredients).toEqual([weighed, unanswered]);
+  });
+
+  it('keeps a weight of zero, and adds no weight fields to a typed row', async () => {
+    const [typed] = splitRecipe('ayam');
+    const pot = await createPotIn(db, input({ ingredients: [{ ...weighed, grams: 0 }, typed!] }));
+    expect(pot.ingredients[0]?.grams).toBe(0);
+    for (const key of ['grams', 'per100g', 'gramsFrom', 'group']) expect(pot.ingredients[1]).not.toHaveProperty(key);
+  });
+
+  it('keeps them all when a recipe is cooked again, without the old pot’s weight or picture', async () => {
+    const first = await createPotIn(db, input({ cookedGrams: 1400, thumb: jpeg(200) }));
+    const again = await cookAgainIn(db, first.id);
+    expect(again.ingredients.map(({ id: _id, ...rest }) => rest)).toEqual(first.ingredients.map(({ id: _id, ...rest }) => rest));
+    expect(again.ingredients[0]?.id).not.toBe(first.ingredients[0]?.id);
+    expect(again).not.toHaveProperty('cookedGrams');
+    expect(again).not.toHaveProperty('thumb');
+    // By name: under the demo clock both pots have the same time, so either can stand for the recipe.
+    expect((await listSavedRecipesIn(db)).find((r) => r.name === first.name)?.ingredients[0]?.per100g).toEqual(weighed.per100g);
+  });
+
+  it('saves the cooked weight and the picture', async () => {
+    const pot = await createPotIn(db, input({ cookedGrams: 1400, thumb: jpeg(POT_THUMB_MAX_CHARS) }));
+    expect(await db.pots.get(pot.id)).toMatchObject({ cookedGrams: 1400, thumb: jpeg(POT_THUMB_MAX_CHARS) });
+  });
+
+  it('leaves off a picture that’s too long or not an image, and still saves the pot', async () => {
+    expect(POT_THUMB_MAX_CHARS).toBe(16_000);
+    for (const thumb of [jpeg(POT_THUMB_MAX_CHARS + 1), 'data:text/html;base64,AAAA', 'https://example.test/pot.jpg', '']) {
+      const pot = await createPotIn(db, input({ thumb }));
+      expect(pot).not.toHaveProperty('thumb');
+      expect(await db.pots.get(pot.id)).toEqual(pot);
+    }
+  });
+
+  it('leaves off a cooked weight that can’t be one', async () => {
+    for (const cookedGrams of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(await createPotIn(db, input({ cookedGrams }))).not.toHaveProperty('cookedGrams');
+    }
+  });
+
+  it('counts the 4 days from the day it was cooked', async () => {
+    const pot = await createPotIn(db, input({ cookedOn: '2026-10-14' }));
+    expect(pot).toMatchObject({ cookedOn: '2026-10-14', expiresOn: '2026-10-18' });
+    // Over a month end.
+    expect((await createPotIn(db, input({ cookedOn: '2026-10-30' }))).expiresOn).toBe('2026-11-03');
+    await expect(createPotIn(db, input({ cookedOn: '2026-02-30' }))).rejects.toThrow(RangeError);
+    await expect(createPotIn(db, input({ cookedOn: 'yesterday' }))).rejects.toThrow(RangeError);
+  });
+});
+
+describe('createPotIn inside a caller’s transaction', () => {
+  const input: NewPotInput = { name: 'Sup', recipeText: '', ingredients: splitRecipe('ayam, kentang'), servings: 4 };
+  const draft = { id: 'cook-1', name: 'Sup', nameFrom: 'user' as const, startedAt: TODAY, updatedAt: TODAY, ingredients: [] };
+
+  describe.each([
+    ['with sync capture off', false],
+    ['with sync capture on', true],
+  ])('%s', (_label, capture) => {
+    let own: KiraMakanDb;
+
+    beforeEach(async () => {
+      // No demo data here: nothing is captured while the demo clock is on.
+      setDemoClock(false);
+      own = createDb(`pots-outer-${crypto.randomUUID()}`, { capture: () => capture });
+      await own.cooks.put(draft);
+    });
+
+    afterEach(async () => {
+      await own.delete();
+    });
+
+    const queued = async () => (await own.syncOutbox.toArray()).map((e) => `${e.table}/${e.key}`);
+
+    it.each([undefined, '2026-10-14'])('saves the pot and drops the draft together (cookedOn %s)', async (cookedOn) => {
+      const pot = await own.transaction('rw', [own.pots, own.profile, own.cooks, own.cookPhotos], async () => {
+        const saved = await createPotIn(own, cookedOn ? { ...input, cookedOn } : input);
+        await own.cooks.delete(draft.id);
+        return saved;
+      });
+      expect(await own.pots.get(pot.id)).toEqual(pot);
+      expect(await own.cooks.count()).toBe(0);
+      expect(await queued()).toEqual(capture ? [`pots/${pot.id}`] : []);
+    });
+
+    it('saves nothing when the caller’s transaction fails afterwards', async () => {
+      await expect(
+        own.transaction('rw', [own.pots, own.profile, own.cooks, own.cookPhotos], async () => {
+          await createPotIn(own, input);
+          await own.cooks.delete(draft.id);
+          throw new Error('stop');
+        }),
+      ).rejects.toThrow('stop');
+      expect(await own.pots.count()).toBe(0);
+      expect(await own.cooks.count()).toBe(1);
+      expect(await queued()).toEqual([]);
+    });
+  });
+});
+
+describe('someone else had some', () => {
+  const left = async () => (await db.pots.get(KARI_AYAM))?.servingsLeft;
+
+  it('lowers the pot without logging a meal, and undo gives it back', async () => {
+    const meals = await db.meals.toArray();
+    for (const servings of SHARED_SERVING_CHOICES) {
+      const result = await someoneElseHadIn(db, KARI_AYAM, servings);
+      expect(result.taken).toBe(servings);
+      expect(result.pot.servingsLeft).toBe(3 - servings);
+      expect(await left()).toBe(3 - servings);
+      await result.undo();
+      expect(await left()).toBe(3);
+    }
+    expect(await db.meals.toArray()).toEqual(meals);
+  });
+
+  it('takes only what’s left, and gives back exactly that', async () => {
+    await db.pots.update(KARI_AYAM, { servingsLeft: 0.5 });
+    const result = await someoneElseHadIn(db, KARI_AYAM, 1);
+    expect(result.taken).toBe(0.5);
+    expect(await left()).toBe(0);
+    await result.undo();
+    expect(await left()).toBe(0.5);
+  });
+
+  it('undoes once', async () => {
+    const result = await someoneElseHadIn(db, KARI_AYAM, 1);
+    await Promise.all([result.undo(), result.undo()]);
+    await result.undo();
+    expect(await left()).toBe(3);
+  });
+
+  it('never gives back more than the pot holds, and survives a deleted pot', async () => {
+    const first = await someoneElseHadIn(db, KARI_AYAM, 1);
+    await db.pots.update(KARI_AYAM, { servingsLeft: 7.5 });
+    await first.undo();
+    expect(await left()).toBe(8);
+
+    const second = await someoneElseHadIn(db, KARI_AYAM, 1);
+    await db.pots.delete(KARI_AYAM);
+    await second.undo();
+    expect(await db.pots.get(KARI_AYAM)).toBeUndefined();
+  });
+
+  it('works on the pot’s last day', async () => {
+    await db.pots.update(KARI_AYAM, { expiresOn: TODAY });
+    expect((await someoneElseHadIn(db, KARI_AYAM, 1)).taken).toBe(1);
+  });
+
+  it('refuses a finished, cleared or missing pot, and odd amounts', async () => {
+    await db.pots.update(KARI_AYAM, { servingsLeft: 0 });
+    await expect(someoneElseHadIn(db, KARI_AYAM, 1)).rejects.toThrow(/finished/);
+    await db.pots.update(KARI_AYAM, { servingsLeft: 3, expiresOn: '2026-10-15' });
+    await expect(someoneElseHadIn(db, KARI_AYAM, 1)).rejects.toThrow(/cleared/);
+    expect(await left()).toBe(3);
+    await expect(someoneElseHadIn(db, 'pot-missing', 1)).rejects.toThrow(/not found/);
+    for (const servings of [0, -1, Number.NaN]) await expect(someoneElseHadIn(db, KARI_AYAM, servings)).rejects.toThrow(RangeError);
   });
 });
 
