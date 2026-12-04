@@ -92,11 +92,21 @@ function withCorrection(item: MealItem, patch: Pick<Partial<MealItem>, 'selected
   return next;
 }
 
-/** Picks another chip (C22). Out-of-range or unchanged choices return the item as it was. */
+/** "8 pieces", "5 sticks", "2 eggs": a chip that says how many in total. Not "Normal" or "50% sugar". */
+function isCountChip(label: string): boolean {
+  return /^\d+(?:\.\d+)? (?:pieces?|sticks?|slices?|eggs?|rolls?|seeds?|squares?|scoops?|senduk|bungkus|handfuls?|tbsp|tsp)$/i.test(label.trim());
+}
+
+/**
+ * Picks another chip (C22). Out-of-range or unchanged choices return the item as it was.
+ * A count chip is the whole amount, so it resets the quantity: "Cream crackers ×6" with
+ * "8 pieces" tapped is 8 crackers, not 6 × 8.
+ */
 export function selectVariant(item: MealItem, index: number): MealItem {
   const variant = item.variants?.[index];
   if (!variant || index === item.selectedVariant) return item;
-  return withCorrection(item, { selectedVariant: index, unitMacros: { ...variant.macros } });
+  const patch = { selectedVariant: index, unitMacros: { ...variant.macros } };
+  return withCorrection(item, isCountChip(variant.label) ? { ...patch, quantity: 1 } : patch);
 }
 
 /** Sets the count (e.g. "Ayam goreng ×2"). Non-positive or non-finite values are ignored. */

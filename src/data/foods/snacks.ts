@@ -6,7 +6,7 @@ export const SNACKS: CatalogueItem[] = [
   dish({
     id: 'biskut',
     name: 'Biscuits',
-    aliases: ['biskut', 'biscuit', 'biskut kering', 'marie', 'marie biscuits', 'cream crackers', 'cream cracker', 'hup seng'],
+    aliases: ['biskut', 'biscuit', 'biskut kering', 'marie', 'marie biscuits'],
     category: 'snack',
     unit: 'a piece',
     variants: scaled(macros(140, 2.5, 20, 5.5), [
@@ -15,7 +15,24 @@ export const SNACKS: CatalogueItem[] = [
       ['8 pieces', 280, 64],
     ]),
     defaultVariant: 1,
-    note: 'Marie biscuits or cream crackers, about 35 kcal each.',
+    note: 'Marie or other plain biscuits, about 35 kcal each.',
+    question: 'How many pieces?',
+  }),
+  dish({
+    id: 'cream-crackers',
+    name: 'Cream crackers',
+    aliases: ['cream cracker', 'hup seng', 'hup seng cream crackers', 'biskut cream cracker', 'biskut hup seng'],
+    category: 'snack',
+    unit: 'a piece',
+    // Hup Seng's label: 4 crackers (31 g) per pack, 150–170 kcal.
+    variants: scaled(macros(160, 3, 22, 6.5), [
+      ['1 piece', 40, 8],
+      ['2 pieces', 80, 16],
+      ['4 pieces', 160, 31],
+      ['8 pieces', 320, 62],
+    ]),
+    defaultVariant: 2,
+    note: 'Hup Seng-style cream crackers, about 40 kcal each; a pack of 4 is 31 g.',
     question: 'How many pieces?',
   }),
   dish({

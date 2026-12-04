@@ -162,6 +162,12 @@ const ParsedItem = z.object({
   quantity: z
     .number()
     .describe('How many of the unit or chosen variant were eaten: 1 for one standard serving, a fraction such as 0.5 for half, above 1 for several or a bigger serving.'),
+  count: z
+    .number()
+    .nullable()
+    .describe(
+      'For catalogue items whose variants are counts ("1 piece | 4 pieces", "5 sticks"): the total number of pieces, sticks, slices or eggs eaten, counted one by one from the photo or taken from the words (8 crackers = 8). Null for anything else.',
+    ),
   estimate: z
     .object({ kcal: z.number(), proteinG: z.number(), carbsG: z.number(), fatG: z.number() })
     .nullable()
@@ -207,6 +213,7 @@ Your job is identification and portion, not arithmetic:
 - Tell drinks apart by colour, clarity and garnish: dark and opaque is coffee or Milo, a clear amber or yellow drink with a slice of lemon or ginger is tea, not coffee.
 - Set catalogueId, copied exactly from the CATALOGUE (never invent ids), only when the item IS that dish; a different size, sweetness, or hot instead of iced is still that dish. When it is a different dish, even a close relative, use catalogueId null and give your own macro estimate for the portion eaten. A wrong match is worse than none.
 - Choose the variant by copying one of that item's variant labels exactly, based on the words used: sikit/sedikit/less = the smallest or "Sikit"; banjir/extra kuah = "Banjir"; kurang/kurang manis/less sugar = "Kurang"; kosong/no sugar = "Kosong"; besar/big/large/mamak portion = the largest. When the words don't say and there is a photo, choose the variant that matches what you see (bowl or glass size, how much rice, how many pieces); otherwise the default (null). Words win over the photo.
+- When a catalogue item's variants are counts (pieces, sticks, slices, eggs), put the total number eaten in count: 8 crackers = 8, 15 satay sticks = 15. Count one by one in the photo, including pieces that overlap or are partly hidden. The app picks the variant and quantity from count.
 - Quantity is how many of that unit were eaten ("2 roti canai" = 2 of a 1-piece variant, or the 2-piece variant if one exists, never both). Use fractions when the portion is part of the unit or bigger than it: a half-full glass = 0.5, a tablespoon from a tub = the share of that unit it is, a chain-store glass about one and a half times a kopitiam one = 1.5. Never 0.
 - Apply what the app has learned about the place (e.g. rice is usually big there) unless the text says otherwise.
 - From a photo, estimate each portion from what is visible, using things of known size for scale: the plate, bowl, glass, cup, spoon, fork, hand or packaging. A typical Malaysian plate is about 25 cm across, a tablespoon holds about 15 ml (a heaped one of thick food about 20 g). Aim for the most likely amount, neither generous nor stingy. Take the photo as showing what was eaten, unless the caption says otherwise.
@@ -386,6 +393,36 @@ export function labelItem(p: ParsedMealT['items'][number], id: string): Estimate
   return item;
 }
 
+/** "4 pieces" → {count: 4, unit: 'piece'}; "Normal", "50% sugar" → undefined. */
+function countOf(label: string): { count: number; unit: string } | undefined {
+  const match = /^(\d+(?:\.\d+)?) ([a-z][a-z ]*)$/.exec(label.trim().toLowerCase());
+  if (!match?.[1] || !match[2]) return undefined;
+  return { count: Number(match[1]), unit: match[2].replace(/s$/, '') };
+}
+
+/**
+ * Variant and quantity for a counted total: 8 on "1 | 4 | 8 pieces" is "8 pieces" ×1, 6 is
+ * "1 piece" ×6, 16 is "8 pieces" ×2, 7 satay on "5 | 10 sticks" is "5 sticks" ×1.4. Only for
+ * entries whose every variant counts the same thing; undefined otherwise.
+ */
+export function countedChoice(variants: readonly CatalogueVariant[], total: number | null | undefined): { index: number; quantity: number } | undefined {
+  if (!total || !Number.isFinite(total) || total <= 0) return undefined;
+  const counts = variants.map((v) => countOf(v.label));
+  const unit = counts[0]?.unit;
+  if (!unit || counts.some((c) => c?.unit !== unit || c.count <= 0)) return undefined;
+  const sizes = counts.map((c) => c?.count ?? 0);
+  const exact = sizes.indexOf(total);
+  if (exact >= 0) return { index: exact, quantity: 1 };
+  // The biggest chip that divides the total evenly, else the smallest chip, scaled.
+  let best = -1;
+  sizes.forEach((size, i) => {
+    if (Number.isInteger(total / size) && (best < 0 || size > (sizes[best] ?? 0))) best = i;
+  });
+  if (best < 0) best = sizes.indexOf(Math.min(...sizes));
+  const size = sizes[best] ?? 1;
+  return { index: best, quantity: Math.min(Math.round((total / size) * 100) / 100, 20) };
+}
+
 export function toItems(parsed: ParsedMealT, catalogue: readonly CatalogueEntry[]): Pick<EstimateOutput, 'items' | 'questions' | 'unmatched'> {
   const byId = new Map(catalogue.map((c) => [c.id, c]));
   const items: EstimatedItem[] = [];
@@ -404,9 +441,12 @@ export function toItems(parsed: ParsedMealT, catalogue: readonly CatalogueEntry[
     if (fromLabel) {
       items.push(fromLabel);
     } else if (entry) {
+      // A counted total wins over variant × quantity, which the model can double up
+      // ("6 crackers" as quantity 6 of the default "4 pieces" = 24 crackers).
+      const counted = countedChoice(entry.variants, p.count);
       const wanted = p.variantLabel?.trim().toLowerCase();
       const found = wanted ? entry.variants.findIndex((v) => v.label.toLowerCase() === wanted) : -1;
-      const selected = found >= 0 ? found : entry.defaultVariant;
+      const selected = counted?.index ?? (found >= 0 ? found : entry.defaultVariant);
       const variant = entry.variants[selected] ?? entry.variants[0];
       if (!variant) continue;
       items.push({
@@ -417,7 +457,7 @@ export function toItems(parsed: ParsedMealT, catalogue: readonly CatalogueEntry[
         variants: entry.variants,
         selectedVariant: selected,
         unitMacros: variant.macros,
-        quantity,
+        quantity: counted?.quantity ?? quantity,
         uncertainty: Math.min(0.45, entry.uncertainty + CONFIDENCE_EXTRA[p.confidence]),
         source: 'catalogue',
         question: p.question ?? undefined,

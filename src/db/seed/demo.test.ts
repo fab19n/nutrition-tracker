@@ -39,7 +39,7 @@ const median = (values: number[]): number => {
 
 const DRINK_IDS = new Set(['teh-tarik', 'milo-ais', 'teh-o-ais', 'kopi']);
 const NOODLE_IDS = new Set(['mee-rebus', 'maggi-home', 'char-kuey-teow', 'bihun-goreng-mamak']);
-const SNACK_IDS = new Set(['roti-canai-dhal', 'roti-telur-dhal', 'kuih-lapis', 'karipap', 'biskut', 'kaya-toast', 'kaya-toast-kopi']);
+const SNACK_IDS = new Set(['roti-canai-dhal', 'roti-telur-dhal', 'kuih-lapis', 'karipap', 'biskut', 'kaya-toast', 'kaya-toast-kopi', 'cream-crackers']);
 
 describe('demo world', () => {
   const world = buildDemoWorld();

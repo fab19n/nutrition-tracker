@@ -181,6 +181,24 @@ describe('selectVariant', () => {
     expect(back.original?.selectedVariant).toBe(1);
   });
 
+  it('resets the quantity when a count chip is picked, since the chip is the whole amount', () => {
+    const crackers: CatalogueItem = {
+      ...rice,
+      id: 'cream-crackers',
+      unit: 'a piece',
+      variants: [1, 4, 8].map((n) => ({ id: `${n}`, label: `${n} piece${n === 1 ? '' : 's'}`, macros: macros(40 * n) })),
+      defaultVariant: 0,
+    };
+    const six = setQuantity(itemFromCatalogue(crackers, { id: 'c' }), 6);
+    const eight = selectVariant(six, 2);
+    expect(eight.quantity).toBe(1);
+    expect(itemMacros(eight).kcal).toBe(320);
+  });
+
+  it('keeps the quantity for chips that are not counts', () => {
+    expect(selectVariant(setQuantity(base, 2), 2).quantity).toBe(2);
+  });
+
   it('ignores unknown or unchanged choices', () => {
     expect(selectVariant(base, 7)).toBe(base);
     expect(selectVariant(base, 1)).toBe(base);

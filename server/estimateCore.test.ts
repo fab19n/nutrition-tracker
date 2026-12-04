@@ -7,6 +7,7 @@ import {
   ESTIMATE_MODEL,
   estimateMeal,
   readEstimateRequest,
+  countedChoice,
   toItems,
   type CatalogueEntry,
 } from '../supabase/functions/estimate/core';
@@ -54,6 +55,7 @@ function parsed(item: Partial<Parsed> & Pick<Parsed, 'name'>): Parsed {
     catalogueId: null,
     variantLabel: null,
     quantity: 1,
+    count: null,
     estimate: null,
     label: null,
     labelAmount: null,
@@ -62,6 +64,27 @@ function parsed(item: Partial<Parsed> & Pick<Parsed, 'name'>): Parsed {
     ...item,
   };
 }
+
+describe('countedChoice', () => {
+  const pieces = (...counts: number[]) => counts.map((n) => ({ id: `${n}`, label: `${n} piece${n === 1 ? '' : 's'}`, macros: m(40 * n) }));
+
+  it('picks the chip that matches the total, else the biggest chip that divides it', () => {
+    expect(countedChoice(pieces(1, 4, 8), 8)).toEqual({ index: 2, quantity: 1 });
+    expect(countedChoice(pieces(1, 4, 8), 6)).toEqual({ index: 0, quantity: 6 });
+    expect(countedChoice(pieces(1, 4, 8), 16)).toEqual({ index: 2, quantity: 2 });
+  });
+
+  it('scales the smallest chip when nothing divides the total', () => {
+    const sticks = [5, 10].map((n) => ({ id: `${n}`, label: `${n} sticks`, macros: m(46 * n) }));
+    expect(countedChoice(sticks, 7)).toEqual({ index: 0, quantity: 1.4 });
+  });
+
+  it('leaves entries alone that are not all counts of one thing', () => {
+    expect(countedChoice([{ id: 'a', label: '1 tsp', macros: m(16) }, { id: 'b', label: '1 tbsp', macros: m(48) }], 2)).toBeUndefined();
+    expect(countedChoice([{ id: 'a', label: 'Normal', macros: m(100) }], 2)).toBeUndefined();
+    expect(countedChoice(pieces(1, 4), null)).toBeUndefined();
+  });
+});
 
 describe('toItems', () => {
   it('takes catalogue macros for matched items and picks the variant by label', () => {
@@ -79,6 +102,24 @@ describe('toItems', () => {
     expect(items[0]).toMatchObject({ catalogueId: 'kuah-campur', selectedVariant: 2, unitMacros: m(220), source: 'catalogue' });
     expect(items[1]).toMatchObject({ catalogueId: 'teh-o-ais', selectedVariant: 2, quantity: 2, source: 'catalogue' });
     expect(items[1]?.uncertainty).toBeCloseTo(0.2);
+  });
+
+  it('takes a counted total over variant × quantity, which can double up', () => {
+    const crackers: CatalogueEntry = {
+      id: 'cream-crackers',
+      name: 'Cream crackers',
+      aliases: [],
+      category: 'snack',
+      unit: 'a piece',
+      variants: [1, 4, 8].map((n) => ({ id: `${n}`, label: `${n} piece${n === 1 ? '' : 's'}`, macros: m(40 * n) })),
+      defaultVariant: 1,
+      uncertainty: 0.1,
+    };
+    // The model put the 6 it counted in quantity too: without count that read as 6 packs of 4.
+    const six = toItems({ mealName: 'Crackers', items: [parsed({ catalogueId: 'cream-crackers', name: 'Cream crackers', quantity: 6, count: 6 })] }, [crackers]);
+    expect(six.items[0]).toMatchObject({ selectedVariant: 0, quantity: 6, unitMacros: m(40) });
+    const eight = toItems({ mealName: 'Crackers', items: [parsed({ catalogueId: 'cream-crackers', name: 'Cream crackers', quantity: 8, count: 8 })] }, [crackers]);
+    expect(eight.items[0]).toMatchObject({ selectedVariant: 2, quantity: 1, unitMacros: m(320) });
   });
 
   it('names a catalogue item by what the model saw but prices it from the catalogue', () => {

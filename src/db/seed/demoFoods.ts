@@ -176,7 +176,7 @@ export const DEMO_FOODS = {
   // Snacks and kuih
   karipap: { name: 'Karipap', catalogueId: 'karipap', uncertainty: USUAL, source: 'catalogue', macros: m(130, 3, 15, 6.5) },
   kuihLapis: { name: 'Kuih lapis', catalogueId: 'kuih-lapis', uncertainty: USUAL, source: 'catalogue', macros: m(110, 0.5, 19, 3.5) },
-  creamCrackers: { name: 'Cream crackers', catalogueId: 'biskut', uncertainty: USUAL, source: 'catalogue', macros: m(150, 3, 20, 6) },
+  creamCrackers: { name: 'Cream crackers', catalogueId: 'cream-crackers', uncertainty: USUAL, source: 'catalogue', macros: m(150, 3, 20, 6) },
 
   // Home style: home versions of catalogue dishes, a little off the stall values
   ayamMasakKicap: { name: 'Ayam masak kicap', catalogueId: 'ayam-kicap', uncertainty: USUAL, source: 'catalogue', macros: m(230, 18, 8, 14) },
