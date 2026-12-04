@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { ArrowLeftRight, CloudOff, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, CloudOff, MessageSquareText, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { PortionChips } from '@/components/PortionChips/PortionChips';
 import { SourceTag } from '@/components/SourceTag/SourceTag';
@@ -12,6 +12,8 @@ import styles from './ReviewItemRow.module.css';
 export const PENDING_ESTIMATE_HINT = "Estimate will run when you're back online";
 /** Online, but the estimator couldn't read it (no AI here, a timeout): nothing will re-run on its own. */
 export const ROUGH_GUESS_HINT = 'Rough guess for now. Swap it for a closer match.';
+/** The prompt over the correction box (⋯ → Correct it). */
+export const CORRECT_PROMPT = 'What is it really, or what’s off?';
 
 /** An item this unsure (±30% or more) shows its range in a softer style instead of one number. */
 export const UNCERTAIN_AT = 0.3;
@@ -37,6 +39,8 @@ export interface ReviewItemRowProps {
   onSkip?: () => void;
   /** An answer is being estimated: the field and its buttons wait. */
   answering?: boolean;
+  /** Corrects the item in words ("it's soy chicken"): it is estimated again. No menu entry without it. */
+  onCorrect?: (correction: string) => void;
 }
 
 /**
@@ -58,15 +62,27 @@ export function ReviewItemRow({
   onAnswer,
   onSkip,
   answering = false,
+  onCorrect,
 }: ReviewItemRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [answer, setAnswer] = useState('');
+  const [correcting, setCorrecting] = useState(false);
+  const [correction, setCorrection] = useState('');
   const questionId = useId();
+  const correctId = useId();
   const variants = item.variants ?? [];
   const name = item.quantity !== 1 ? `${item.name} ${fmtQuantity(item.quantity)}` : item.name;
   const needsAttention = !pending && (!!question || item.source === 'aiGuess');
 
   const actions: ItemMenuAction[] = [];
+  if (onCorrect && !pending && !correcting) {
+    actions.push({
+      id: 'correct',
+      label: 'Correct it',
+      icon: <MessageSquareText size={18} strokeWidth={2} />,
+      onSelect: () => setCorrecting(true),
+    });
+  }
   if (onSwap) actions.push({ id: 'swap', label: 'Swap item', icon: <ArrowLeftRight size={18} strokeWidth={2} />, onSelect: onSwap });
   if (onRemove) {
     actions.push({ id: 'remove', label: 'Remove', icon: <Trash2 size={18} strokeWidth={2} />, onSelect: onRemove, destructive: true });
@@ -110,13 +126,46 @@ export function ReviewItemRow({
         </p>
       ) : null}
 
-      {question ? (
+      {correcting && onCorrect ? (
+        <>
+          <p id={correctId} className={styles.note}>
+            {CORRECT_PROMPT}
+          </p>
+          <form
+            className={styles.answer}
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              if (correction.trim() && !answering) onCorrect(correction.trim());
+            }}
+          >
+            <input
+              className={styles.answerInput}
+              value={correction}
+              onChange={(e) => setCorrection(e.target.value)}
+              placeholder="e.g. soy chicken, not chicken"
+              aria-labelledby={correctId}
+              autoComplete="off"
+              enterKeyHint="done"
+              disabled={answering}
+              autoFocus
+            />
+            <button type="submit" className={styles.update} disabled={answering || !correction.trim()}>
+              {answering ? 'Updating…' : 'Update'}
+            </button>
+            <button type="button" className={styles.skip} onClick={() => setCorrecting(false)} disabled={answering}>
+              Cancel
+            </button>
+          </form>
+        </>
+      ) : null}
+
+      {question && !correcting ? (
         <p id={questionId} className={styles.note}>
           {question}
         </p>
       ) : null}
 
-      {question && !pending && (onAnswer || onSkip) ? (
+      {question && !correcting && !pending && (onAnswer || onSkip) ? (
         <form
           className={styles.answer}
           onSubmit={(e: FormEvent) => {

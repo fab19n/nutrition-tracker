@@ -2,7 +2,7 @@ import { byId } from '@/data/catalogue';
 import { itemFromCatalogue, selectVariant } from '@/domain/meal';
 import type { MealItem } from '@/domain/types';
 import type { EstimateResult } from '@/estimate/types';
-import { answeredItems, answerRequest, answerText } from './followUp';
+import { answeredItems, answerRequest, answerText, correctionRequest, correctionText } from './followUp';
 
 const kopiAis = () => itemFromCatalogue(byId('kopi-ais')!, { id: 'kopi' });
 
@@ -21,6 +21,20 @@ function guess(extra: Partial<MealItem> = {}): MealItem {
 function result(items: MealItem[], method: EstimateResult['method'] = 'ai'): EstimateResult {
   return { items, questions: [], unmatched: [], method };
 }
+
+describe('correctionText', () => {
+  it('names the item with the amount seen, then the correction', () => {
+    const varuval = guess({ name: 'Chicken varuval', portionGrams: 130 });
+    expect(correctionText(varuval, ' soy chicken, not chicken ')).toBe(
+      'Chicken varuval, looks like about 130 g. Correction: soy chicken, not chicken. This one item only, as corrected; same amount unless the correction says otherwise.',
+    );
+    expect(correctionText(guess({ quantity: 2 }), 'kopi o')).toMatch(/^Coconut white coffee ×2\. Correction: kopi o\./);
+  });
+
+  it('carries the place and slot', () => {
+    expect(correctionRequest(guess(), 'dhal', { placeId: 'p1', slot: 'dinner' } as never)).toMatchObject({ placeId: 'p1', slot: 'dinner' });
+  });
+});
 
 describe('answerText', () => {
   it('names the item with its chip and quantity, then the question and answer', () => {

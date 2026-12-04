@@ -23,9 +23,10 @@ import { itemMacros, itemsRange, mealMacros, selectVariant } from '@/domain/meal
 import type { Id, LogicalDay, MealItem } from '@/domain/types';
 import { readEstimateUrl } from '@/estimate/aiClient';
 import { estimateMeal } from '@/estimate/service';
+import type { EstimateRequest } from '@/estimate/types';
 import { useUiStore, type ReviewDraft } from '@/state/ui';
 import type { LogNavState } from './drafts';
-import { answeredItems, answerRequest } from './followUp';
+import { answeredItems, answerRequest, correctionRequest } from './followUp';
 import { useOnline, useRecentPlaces } from './hooks';
 import { ItemSearchSheet } from './ItemSearchSheet';
 import { MealContextChips } from './MealContextChips';
@@ -63,6 +64,8 @@ export function correctionMessage(c: RepeatedCorrection): string {
 
 /** An answer the estimator couldn't use: the question stays open. */
 export const ANSWER_FAILED_TOAST = "Couldn't update it with that answer. Try again, or swap the item.";
+/** A correction the estimator couldn't use: the item stays as it was. */
+export const CORRECT_FAILED_TOAST = "Couldn't update it with that correction. Try again, or swap the item.";
 
 /** An answered chip (or Skip) closes the item's open question (the amber ring goes). */
 function answered(item: MealItem): MealItem {
@@ -252,17 +255,20 @@ function Review({ draft }: { draft: ReviewDraft }) {
     navigate(`${PATHS.diary}?day=${day}`, { replace: true });
   };
 
-  /** The item is estimated again from its question and the answer; the result takes its place. */
-  const answerQuestion = async (item: MealItem, answer: string) => {
-    if (!item.question || answeringId) return;
+  /**
+   * The item is estimated again by the AI from words (its question and the answer, or a
+   * correction); the result takes its place.
+   */
+  const reestimate = async (item: MealItem, request: (meta: ReviewDraft['meta']) => EstimateRequest, failed: string) => {
+    if (answeringId) return;
     setAnsweringId(item.id);
     try {
       const { meta: latestMeta } = useUiStore.getState().reviewDraft ?? draft;
       const ctx = await loadEstimateContext(db, latestMeta.placeId);
-      const result = await estimateMeal(answerRequest(item, item.question, answer, latestMeta), ctx, { mode: 'always' });
+      const result = await estimateMeal(request(latestMeta), ctx, { mode: 'always' });
       const next = answeredItems(result);
       if (!next) {
-        showToast(ANSWER_FAILED_TOAST);
+        showToast(failed);
         return;
       }
       const latest = useUiStore.getState().reviewDraft;
@@ -270,10 +276,20 @@ function Review({ draft }: { draft: ReviewDraft }) {
       if (!latest || at < 0) return; // removed while it was estimating
       setReviewDraft({ ...latest, items: [...latest.items.slice(0, at), ...next, ...latest.items.slice(at + 1)] });
     } catch {
-      showToast(ANSWER_FAILED_TOAST);
+      showToast(failed);
     } finally {
       setAnsweringId(null);
     }
+  };
+
+  const answerQuestion = (item: MealItem, answer: string) => {
+    const question = item.question;
+    if (!question) return;
+    void reestimate(item, (meta) => answerRequest(item, question, answer, meta), ANSWER_FAILED_TOAST);
+  };
+
+  const correctItem = (item: MealItem, correction: string) => {
+    void reestimate(item, (meta) => correctionRequest(item, correction, meta), CORRECT_FAILED_TOAST);
   };
 
   const onPicked = (picked: MealItem[]) => {
@@ -317,7 +333,9 @@ function Review({ draft }: { draft: ReviewDraft }) {
             onSwap={() => setSearch({ mode: 'swap', index })}
             pendingReason={online ? 'unavailable' : 'offline'}
             onSkip={() => updateDraftItem(index, answered(item))}
-            {...(canAnswer ? { onAnswer: (answer: string) => void answerQuestion(item, answer) } : {})}
+            {...(canAnswer
+              ? { onAnswer: (answer: string) => answerQuestion(item, answer), onCorrect: (text: string) => correctItem(item, text) }
+              : {})}
             answering={answeringId === item.id}
           />
         ))}

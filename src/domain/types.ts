@@ -254,6 +254,8 @@ export interface Place {
   /** Learned defaults: catalogue item id → variant index (e.g. rice → Mamak big). */
   defaultVariants: Record<string, number>;
   oilLevel?: OilLevel;
+  /** Only vegetarian food here (a temple, a vegetarian stall): meat-looking dishes are mock meat or soya. */
+  vegetarian?: boolean;
   typicalPriceRm?: number;
   /** Economy-rice Places: catalogue ids of the trays this stall usually has. */
   trays?: string[];

@@ -37,6 +37,7 @@ import {
   setPlaceCoords,
   setPlaceOil,
   setPlaceTypicalPrice,
+  setPlaceVegetarian,
   updatePlaceDetails,
   usePlaceDetail,
   type LearnedDefault,
@@ -601,6 +602,11 @@ function PlaceDetailBody({ detail, onDelete }: DetailBodyProps) {
           sub="From the prices you log here"
           value={place.typicalPriceRm !== undefined ? fmtRm(place.typicalPriceRm) : 'Not set'}
           onPress={() => setSheet({ kind: 'price' })}
+        />
+        <SettingsRow
+          label="Vegetarian food only"
+          sub="Meat-looking dishes here are read as mock meat or soya"
+          toggle={{ checked: place.vegetarian === true, onChange: (on) => void setPlaceVegetarian(place.id, on) }}
         />
       </SettingsGroup>
 

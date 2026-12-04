@@ -22,6 +22,7 @@ import {
   restoredDefaults,
   setPlaceCoordsIn,
   setPlaceOilIn,
+  setPlaceVegetarianIn,
   setPlaceTypicalPriceIn,
   sortPlaces,
   statsWindow,
@@ -211,6 +212,14 @@ describe('edits', () => {
     await expect(updatePlaceDetailsIn(db, medanSelera, { name: '' })).rejects.toThrow(RangeError);
     // Its own name in another case is fine.
     expect((await updatePlaceDetailsIn(db, medanSelera, { name: 'medan selera taman' })).name).toBe('medan selera taman');
+  });
+
+  it('marks a place vegetarian and clears it again', async () => {
+    await setPlaceVegetarianIn(db, kedai, true);
+    expect((await db.places.get(kedai))?.vegetarian).toBe(true);
+    await setPlaceVegetarianIn(db, kedai, false);
+    const place = await db.places.get(kedai);
+    expect(place && 'vegetarian' in place).toBe(false);
   });
 
   it('sets oil level, replaces the one saved spot and sets or clears the typical price', async () => {

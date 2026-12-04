@@ -24,6 +24,23 @@ export function answerRequest(item: MealItem, question: string, answer: string, 
 }
 
 /**
+ * "Chicken varuval, looks like about 130 g. Correction: soy chicken, not chicken. …" The amount
+ * carries over unless the correction changes it.
+ */
+export function correctionText(item: MealItem, correction: string): string {
+  const quantity = item.quantity !== 1 ? ` ${fmtQuantity(item.quantity)}` : '';
+  const grams = item.portionGrams ? `, looks like about ${item.portionGrams} g` : '';
+  return `${item.name}${quantity}${grams}. Correction: ${correction.trim()}. This one item only, as corrected; same amount unless the correction says otherwise.`;
+}
+
+export function correctionRequest(item: MealItem, correction: string, meta: ReviewDraft['meta']): EstimateRequest {
+  const req: EstimateRequest = { text: correctionText(item, correction) };
+  if (meta.placeId) req.placeId = meta.placeId;
+  if (meta.slot) req.slot = meta.slot;
+  return req;
+}
+
+/**
  * The items that replace the answered one, or null when the answer wasn't used: the AI didn't
  * run (a local result) or came back empty. The question is answered, so none is asked again.
  */

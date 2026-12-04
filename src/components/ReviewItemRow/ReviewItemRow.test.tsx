@@ -146,6 +146,34 @@ describe('ReviewItemRow', () => {
     });
   });
 
+  describe('correct it', () => {
+    it('opens a correction box from the menu, sends the trimmed text, and Cancel closes it', async () => {
+      const onCorrect = vi.fn();
+      render(<ReviewItemRow item={makeItem({ question: 'Banjir?' })} kcalLabel="~120" onCorrect={onCorrect} onRemove={() => {}} />);
+      await userEvent.click(screen.getByRole('button', { name: 'More for Kuah campur' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Correct it' }));
+      // The open question steps aside while correcting.
+      expect(screen.queryByText('Banjir?')).not.toBeInTheDocument();
+      const box = screen.getByRole('textbox', { name: 'What is it really, or what’s off?' });
+      expect(box).toHaveFocus();
+      await userEvent.type(box, '  kuah dhal, not campur {Enter}');
+      expect(onCorrect).toHaveBeenCalledWith('kuah dhal, not campur');
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.getByText('Banjir?')).toBeInTheDocument();
+    });
+
+    it('has no Correct it without the handler or while pending', async () => {
+      const { rerender } = render(<ReviewItemRow item={makeItem()} kcalLabel="~120" onRemove={() => {}} />);
+      await userEvent.click(screen.getByRole('button', { name: 'More for Kuah campur' }));
+      expect(screen.queryByRole('menuitem', { name: 'Correct it' })).not.toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
+      rerender(<ReviewItemRow item={makeItem({ pendingEstimate: true })} kcalLabel="~120" onRemove={() => {}} onCorrect={vi.fn()} />);
+      await userEvent.click(screen.getByRole('button', { name: 'More for Kuah campur' }));
+      expect(screen.queryByRole('menuitem', { name: 'Correct it' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('follow-up answer', () => {
     const question = 'How big was the glass?';
 

@@ -1126,6 +1126,128 @@
   "uncertainty": 0.2
  },
  {
+  "id": "soya-varuval",
+  "name": "Soya varuval",
+  "aliases": [
+   "soya chunks varuval",
+   "soy chunk varuval",
+   "soya peratal",
+   "meal maker fry",
+   "soy chicken varuval",
+   "mock chicken varuval",
+   "soya goreng"
+  ],
+  "category": "tofuEgg",
+  "unit": "a scoop",
+  "variants": [
+   {
+    "id": "1-scoop",
+    "label": "1 scoop",
+    "grams": 90,
+    "macros": {
+     "kcal": 170,
+     "proteinG": 14,
+     "carbsG": 8,
+     "fatG": 9
+    }
+   }
+  ],
+  "defaultVariant": 0,
+  "uncertainty": 0.25
+ },
+ {
+  "id": "soya-kari",
+  "name": "Soya curry",
+  "aliases": [
+   "kari soya",
+   "soya chunk curry",
+   "soy chunk curry",
+   "meal maker curry",
+   "soya kurma"
+  ],
+  "category": "tofuEgg",
+  "unit": "a scoop",
+  "variants": [
+   {
+    "id": "1-scoop",
+    "label": "1 scoop",
+    "grams": 90,
+    "macros": {
+     "kcal": 130,
+     "proteinG": 9,
+     "carbsG": 7,
+     "fatG": 7.5
+    }
+   }
+  ],
+  "defaultVariant": 0,
+  "uncertainty": 0.25
+ },
+ {
+  "id": "mock-meat",
+  "name": "Mock meat",
+  "aliases": [
+   "soy chicken",
+   "mock chicken",
+   "vegetarian chicken",
+   "vege chicken",
+   "ayam soya",
+   "mock mutton",
+   "vegetarian mutton",
+   "mock duck",
+   "vegetarian meat",
+   "gluten",
+   "seitan"
+  ],
+  "category": "tofuEgg",
+  "unit": "a scoop",
+  "variants": [
+   {
+    "id": "1-scoop",
+    "label": "1 scoop",
+    "grams": 90,
+    "macros": {
+     "kcal": 200,
+     "proteinG": 15,
+     "carbsG": 12,
+     "fatG": 10.5
+    }
+   }
+  ],
+  "defaultVariant": 0,
+  "uncertainty": 0.3
+ },
+ {
+  "id": "dhal-sayur",
+  "name": "Dhal with vegetables",
+  "aliases": [
+   "parippu",
+   "paruppu",
+   "dhal sayur",
+   "dal sayur",
+   "dhal curry with vegetables",
+   "dhal with brinjal",
+   "dhal capsicum"
+  ],
+  "category": "vegetables",
+  "unit": "a scoop",
+  "variants": [
+   {
+    "id": "1-scoop",
+    "label": "1 scoop",
+    "grams": 120,
+    "macros": {
+     "kcal": 130,
+     "proteinG": 6,
+     "carbsG": 15,
+     "fatG": 5
+    }
+   }
+  ],
+  "defaultVariant": 0,
+  "uncertainty": 0.25
+ },
+ {
   "id": "lauk",
   "name": "Lauk (one dish)",
   "aliases": [

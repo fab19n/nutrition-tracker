@@ -1,5 +1,5 @@
 import type { Place } from '@/domain/types';
-import { EstimateUnavailableError, createAiEstimator, postEstimate, readEstimateUrl, type PostEstimateOptions } from './aiClient';
+import { EstimateUnavailableError, createAiEstimator, placeHint, postEstimate, readEstimateUrl, type PostEstimateOptions } from './aiClient';
 import { parseEstimateResponse } from './aiResponse';
 import { getEstimator } from './service';
 
@@ -471,5 +471,12 @@ describe('parseEstimateResponse', () => {
     ).items;
     expect(item?.variants?.map((v) => v.label)).toEqual(['Small']);
     expect(item?.selectedVariant).toBeUndefined();
+  });
+});
+
+describe('placeHint', () => {
+  it('sends vegetarian only when the place is marked', () => {
+    expect(placeHint(NASI_KANDAR)).not.toHaveProperty('vegetarian');
+    expect(placeHint({ ...NASI_KANDAR, vegetarian: true })).toMatchObject({ vegetarian: true });
   });
 });

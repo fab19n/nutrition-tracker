@@ -400,6 +400,30 @@ function recordingClient() {
   return { client, calls };
 }
 
+describe('estimateMeal at a vegetarian place', () => {
+  it('reads the flag from the request and tells the model meat-looking dishes are mock meat', async () => {
+    const req = new Request('http://x/api/estimate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'rice and soy chicken', place: { type: 'other', vegetarian: true, defaultVariants: {} } }),
+    });
+    const input = await readEstimateRequest(req);
+    expect(input.place).toEqual({ type: 'other', vegetarian: true, defaultVariants: {} });
+    const { client, calls } = recordingClient();
+    await estimateMeal(input, { client, catalogue: CATALOGUE });
+    expect(calls[0]?.messages[0]?.content[0]?.text).toContain('This place serves only vegetarian food');
+  });
+
+  it('ignores a flag that is not true', async () => {
+    const req = new Request('http://x/api/estimate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'x', place: { type: 'other', vegetarian: 'yes', defaultVariants: {} } }),
+    });
+    expect((await readEstimateRequest(req)).place).toEqual({ type: 'other', defaultVariants: {} });
+  });
+});
+
 describe('estimateMeal with a label photo', () => {
   it('sends the food photo, then the label, and says which is which', async () => {
     const { client, calls } = recordingClient();

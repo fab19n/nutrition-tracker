@@ -436,6 +436,18 @@ export async function setPlaceCoordsIn(db: KiraMakanDb, id: Id, coords: LatLng |
   return updated > 0;
 }
 
+/** Marks the Place as vegetarian only, so the estimator reads meat-looking dishes there as mock meat. */
+export async function setPlaceVegetarianIn(db: KiraMakanDb, id: Id, vegetarian: boolean): Promise<boolean> {
+  const updated = await db.places
+    .where('id')
+    .equals(id)
+    .modify((place) => {
+      if (vegetarian) place.vegetarian = true;
+      else delete place.vegetarian;
+    });
+  return updated > 0;
+}
+
 /** The usual price here (null clears it). */
 export async function setPlaceTypicalPriceIn(db: KiraMakanDb, id: Id, rm: number | null): Promise<boolean> {
   if (rm !== null && (!Number.isFinite(rm) || rm <= 0 || rm > MAX_PRICE_RM)) throw new RangeError('Not a price');
@@ -660,6 +672,7 @@ export const updatePlaceDetails = (id: Id, patch: { name?: string; type?: PlaceT
 export const setPlaceOil = (id: Id, level: OilLevel) => setPlaceOilIn(appDb, id, level);
 export const setPlaceCoords = (id: Id, coords: LatLng | null) => setPlaceCoordsIn(appDb, id, coords);
 export const setPlaceTypicalPrice = (id: Id, rm: number | null) => setPlaceTypicalPriceIn(appDb, id, rm);
+export const setPlaceVegetarian = (id: Id, vegetarian: boolean) => setPlaceVegetarianIn(appDb, id, vegetarian);
 export const addPlaceTray = (id: Id, catalogueId: string) => addPlaceTrayIn(appDb, id, catalogueId);
 export const removePlaceTray = (id: Id, catalogueId: string) => removePlaceTrayIn(appDb, id, catalogueId);
 export const changeLearnedDefault = (placeId: Id, key: string, variantIndex: number) => changeLearnedDefaultIn(appDb, placeId, key, variantIndex);

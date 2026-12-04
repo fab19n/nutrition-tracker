@@ -66,6 +66,7 @@ export interface PlaceHint {
   type: Place['type'];
   defaultVariants: Place['defaultVariants'];
   oilLevel?: Place['oilLevel'];
+  vegetarian?: true;
 }
 
 /** A local match the server can keep or refine. */
@@ -101,6 +102,7 @@ export interface PostEstimateOptions extends AiClientConfig, EstimateOptions {
 export function placeHint(place: Place): PlaceHint {
   const hint: PlaceHint = { type: place.type, defaultVariants: { ...place.defaultVariants } };
   if (place.oilLevel) hint.oilLevel = place.oilLevel;
+  if (place.vegetarian) hint.vegetarian = true;
   return hint;
 }
 

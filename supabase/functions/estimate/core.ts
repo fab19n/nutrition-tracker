@@ -91,7 +91,7 @@ export interface EstimateInput {
   image?: ImageInput;
   /** A photo of the pack's nutrition label: its numbers replace any estimate for that product. */
   labelImage?: ImageInput;
-  place?: { type?: string; oilLevel?: string; defaultVariants?: Record<string, number> };
+  place?: { type?: string; oilLevel?: string; vegetarian?: boolean; defaultVariants?: Record<string, number> };
   /** What the offline estimator already matched; Claude may keep or correct these. */
   candidates?: { catalogueId: string; selectedVariant?: number; quantity: number; source?: string }[];
   slot?: string;
@@ -208,7 +208,7 @@ Look first, then label. Read the photo the way someone who cooks and eats this f
 Your job is identification and portion, not arithmetic:
 - Split the meal into the items a cook would serve separately: the rice, each curry or gravy, each stir-fried or boiled vegetable, each piece of meat, fish, egg or tofu, each drink. A plate of rice with four dishes on it is five or six items. Count pieces where you can ("about 12 chicken chunks"). List each food once: when potato, egg or vegetables are their own items, don't also name another item "with potato" or weigh it as including them.
 - For every item, first write in "seen" what it really is: the dish as a Malaysian cook or stall would name it, its main ingredient (which meat, fish or vegetable), how it is cooked and its colour. Then name it by what you saw. Be as specific as the photo allows. When two readings are about equally likely (mutton or beef, sawi or bak choy), take the likelier one and set confidence to medium.
-- Home plates are often Indian-Malaysian: rice (sometimes tempered with cumin or mustard seed) with a curry (kari kambing, ayam, ikan, telur or potato), a varuval (dry-fried meat, fish or chicken in masala), dhal (often with bayam or other greens), kurma, sambar, rasam, dry-stirred vegetables (what a poriyal or thoran is: a stir-fry, sometimes with coconut), plus a stir-fry such as long beans with mushrooms, a fried egg, tofu or keropok. Chinese-Malaysian home plates are stir-fried greens (sawi, bak choy, kailan), steamed or fried fish, soups, tofu and egg. A soup with noodles and meat is named for both.
+- Home plates are often Indian-Malaysian: rice (sometimes tempered with cumin or mustard seed) with a curry (kari kambing, ayam, ikan, telur or potato), a varuval (dry-fried meat, fish or chicken in masala), dhal (often with bayam or other greens), kurma, sambar, rasam, dry-stirred vegetables (what a poriyal or thoran is: a stir-fry, sometimes with coconut), plus a stir-fry such as long beans with mushrooms, a fried egg, tofu or keropok. Chinese-Malaysian home plates are stir-fried greens (sawi, bak choy, kailan), steamed or fried fish, soups, tofu and egg. A soup with noodles and meat is named for both. Temples and vegetarian stalls serve mock meat (soya chunks, soy or gluten "chicken" and "mutton") cooked like the meat dishes: fibrous, evenly shaped pieces with no bone or skin. When the place is vegetarian or the words say so, name and price such pieces as mock meat or soya, never as meat.
 - Name an item in the plainest everyday words. Vegetables are named by the vegetable and the method: "Stir-fried cabbage", "Stir-fried sawi", "Stir-fried long beans with mushrooms", never "cabbage poriyal" or "thoran" unless the person's own words use that name. Keep a dish's own name when it has one that people use plainly (dhal, varuval, rendang, sambal, kuah). The cuisine of the rest of the plate never changes how a vegetable is named.
 - Tell drinks apart by colour, clarity and garnish: dark and opaque is coffee or Milo, a clear amber or yellow drink with a slice of lemon or ginger is tea, not coffee.
 - Set catalogueId, copied exactly from the CATALOGUE (never invent ids), only when the item IS that dish; a different size, sweetness, or hot instead of iced is still that dish. When it is a different dish, even a close relative, use catalogueId null and give your own macro estimate for the portion eaten. A wrong match is worse than none.
@@ -298,6 +298,7 @@ function buildUserText(input: EstimateInput, byId: ReadonlyMap<string, Catalogue
   if (input.place) {
     const p = input.place;
     lines.push(`Place: ${p.type ?? 'unknown type'}${p.oilLevel ? `, oil level ${p.oilLevel}` : ''}`);
+    if (p.vegetarian) lines.push('This place serves only vegetarian food: anything that looks like meat or fish is mock meat or soya.');
     const learned = Object.entries(p.defaultVariants ?? {}).flatMap(([id, index]) => {
       const label = variantLabel(byId, id, index);
       return label ? [`${id} → ${label}`] : [];
@@ -662,6 +663,7 @@ export async function mealInput({ body, photo, label }: RequestParts): Promise<E
       }
     }
     input.place = { type: str(p.type, 30), oilLevel: str(p.oilLevel, 10), defaultVariants: defaults };
+    if (p.vegetarian === true) input.place.vegetarian = true;
   }
 
   if (Array.isArray(body.candidates)) {
