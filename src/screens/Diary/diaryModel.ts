@@ -338,6 +338,7 @@ export function itemDetail(item: MealItem): string | undefined {
 
 export const WORKOUT_LABEL: Record<WorkoutType, string> = {
   walking: 'Walking',
+  hiking: 'Hiking',
   futsal: 'Futsal',
   badminton: 'Badminton',
   gym: 'Gym',

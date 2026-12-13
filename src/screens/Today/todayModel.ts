@@ -214,10 +214,35 @@ export function weekBarsFor(view: Pick<WeekBudgetView, 'budget' | 'version'>, pa
 // Captions
 // ---------------------------------------------------------------------------
 
-/** "1,230 eaten · window closes 10:40pm"; "Nothing logged yet" before the first meal. */
-export function eatenCaption(input: { mealCount: number; kcal: number; closesAt?: Instant; now: Date; tz: string }): string {
-  if (input.mealCount === 0) return 'Nothing logged yet';
-  const eaten = `${fmtInt(input.kcal)} eaten`;
+/**
+ * What today's workouts and one-off bonus added to Left today: "+760 workout", "+300 bonus",
+ * "+1,060 workout + bonus"; undefined when nothing was added. Left today is the target plus these,
+ * minus what's eaten, so without this line the number looks too big.
+ */
+export function addedCaption(workoutKcal = 0, bonusKcal = 0): string | undefined {
+  const workout = Math.max(0, Math.round(workoutKcal));
+  const bonus = Math.max(0, Math.round(bonusKcal));
+  if (workout + bonus === 0) return undefined;
+  const what = workout > 0 && bonus > 0 ? 'workout + bonus' : workout > 0 ? 'workout' : 'bonus';
+  return `+${fmtInt(workout + bonus)} ${what}`;
+}
+
+/**
+ * "1,230 eaten · window closes 10:40pm"; "Nothing logged yet" before the first meal. A workout or
+ * bonus today goes after what's eaten: "1,192 eaten · +760 workout · window closes 10:08pm".
+ */
+export function eatenCaption(input: {
+  mealCount: number;
+  kcal: number;
+  closesAt?: Instant;
+  now: Date;
+  tz: string;
+  workoutKcal?: number;
+  bonusKcal?: number;
+}): string {
+  const added = addedCaption(input.workoutKcal, input.bonusKcal);
+  if (input.mealCount === 0) return added ? `Nothing logged yet · ${added}` : 'Nothing logged yet';
+  const eaten = added ? `${fmtInt(input.kcal)} eaten · ${added}` : `${fmtInt(input.kcal)} eaten`;
   if (!input.closesAt) return eaten;
   const closed = Date.parse(input.closesAt) <= input.now.getTime();
   return `${eaten} · window ${closed ? 'closed' : 'closes'} ${fmtTime(input.closesAt, input.tz)}`;

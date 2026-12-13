@@ -17,10 +17,10 @@
   padding: 18px 4px 8px;
 }
 
-/* Type picker: two rows of four tiles (QuickActionRow's tile). */
+/* Type picker: three rows of three tiles (QuickActionRow's tile). */
 .types {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 

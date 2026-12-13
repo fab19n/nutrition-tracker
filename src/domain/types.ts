@@ -454,6 +454,7 @@ export interface WeightLog {
 
 export type WorkoutType =
   | 'walking'
+  | 'hiking'
   | 'futsal'
   | 'badminton'
   | 'gym'

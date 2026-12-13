@@ -5,9 +5,13 @@
 import { roundTo10 } from './format';
 import type { Intensity, WorkoutType } from './types';
 
-/** Compendium of Physical Activities style values; futsal moderate = 7 (casual soccer). */
+/**
+ * Compendium of Physical Activities style values; futsal moderate = 7 (casual soccer). Hiking: a
+ * gentle trail 5.3, hiking cross-country 6.0, a steep hill climb 7.8.
+ */
 export const MET_TABLE: Record<WorkoutType, Record<Intensity, number>> = {
   walking: { easy: 2.8, moderate: 3.5, hard: 5.0 },
+  hiking: { easy: 5.3, moderate: 6.0, hard: 7.8 },
   futsal: { easy: 5.0, moderate: 7.0, hard: 10.0 },
   badminton: { easy: 4.5, moderate: 5.5, hard: 7.0 },
   gym: { easy: 3.5, moderate: 5.0, hard: 6.0 },

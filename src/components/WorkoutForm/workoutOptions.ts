@@ -6,11 +6,12 @@ import { fmtInt } from '@/domain/format';
 import type { Intensity, WorkoutType } from '@/domain/types';
 
 /** Picker order (design_handoff C51). */
-export const WORKOUT_TYPES: readonly WorkoutType[] = ['walking', 'futsal', 'badminton', 'gym', 'running', 'cycling', 'swimming', 'other'];
+export const WORKOUT_TYPES: readonly WorkoutType[] = ['walking', 'hiking', 'futsal', 'badminton', 'gym', 'running', 'cycling', 'swimming', 'other'];
 
 /** Picker labels. */
 export const WORKOUT_TYPE_LABEL: Record<WorkoutType, string> = {
   walking: 'Walking',
+  hiking: 'Hiking',
   futsal: 'Futsal',
   badminton: 'Badminton',
   gym: 'Gym',
@@ -32,8 +33,8 @@ export const INTENSITY_LABEL: Record<Intensity, string> = { easy: 'Easy', modera
 /** Duration stepper: ±5 minutes within 5–300 (5 hours). */
 export const MINUTES = { min: 5, max: 300, step: 5 } as const;
 
-/** The type grid's columns (two rows of four). */
-export const TYPE_COLUMNS = 4;
+/** The type grid's columns (three rows of three). */
+export const TYPE_COLUMNS = 3;
 
 export interface WorkoutFormValue {
   type: WorkoutType;

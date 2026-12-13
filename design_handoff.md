@@ -218,7 +218,7 @@ Each component lists its **variants and states**. Design all of them.
 |---|---|---|---|
 | C49 | **CheckInCard** | Yesterday's timeline and total, a gap note, 4 answer rows (radio style), a line explaining what the choice means for the budget and trends | S15 Check-in |
 | C50 | **WeightEntry** | Large number pad, kg to one decimal, pre-filled with the last value | S16 Weight |
-| C51 | **WorkoutForm** | Type picker (walking, futsal, badminton, gym, running, cycling, swimming, other), duration stepper, intensity (easy / moderate / hard), live estimate ("~470 kcal added to this week") | S29 |
+| C51 | **WorkoutForm** | Type picker (walking, hiking, futsal, badminton, gym, running, cycling, swimming, other), duration stepper, intensity (easy / moderate / hard), live estimate ("~470 kcal added to this week") | S29 |
 | C52 | **OneOffBonus** | "+ kcal today" with a reason field | S29, Budget breakdown |
 
 ### 6.8 Setup, settings and system

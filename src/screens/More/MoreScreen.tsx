@@ -16,6 +16,7 @@ import styles from './MoreScreen.module.css';
 
 const WORKOUT_LABEL: Record<WorkoutType, string> = {
   walking: 'Walking',
+  hiking: 'Hiking',
   futsal: 'Futsal',
   badminton: 'Badminton',
   gym: 'Gym',

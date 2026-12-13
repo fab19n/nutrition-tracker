@@ -1,7 +1,7 @@
 import { MET_TABLE, netWorkoutKcal } from './workout';
 import type { Intensity, WorkoutType } from './types';
 
-const TYPES: WorkoutType[] = ['walking', 'futsal', 'badminton', 'gym', 'running', 'cycling', 'swimming', 'other'];
+const TYPES: WorkoutType[] = ['walking', 'hiking', 'futsal', 'badminton', 'gym', 'running', 'cycling', 'swimming', 'other'];
 const INTENSITIES: Intensity[] = ['easy', 'moderate', 'hard'];
 
 describe('MET_TABLE', () => {
@@ -40,5 +40,19 @@ describe('netWorkoutKcal', () => {
     expect(netWorkoutKcal('futsal', 'moderate', -30, 78)).toBe(0);
     expect(netWorkoutKcal('futsal', 'moderate', 60, 0)).toBe(0);
     expect(netWorkoutKcal('futsal', 'moderate', Number.NaN, 78)).toBe(0);
+  });
+});
+
+describe('hiking', () => {
+  it('counts a 100-minute moderate hike at 78.6 kg as about 660 kcal net', () => {
+    // (6.0 − 1) × 78.6 × 100/60 = 655 → ~660; the gross burn, resting included, is about 790.
+    expect(netWorkoutKcal('hiking', 'moderate', 100, 78.6)).toBe(660);
+  });
+
+  it('ranks easy below moderate below hard, and a hard hike above moderate cycling', () => {
+    const at = (intensity: 'easy' | 'moderate' | 'hard') => netWorkoutKcal('hiking', intensity, 60, 78);
+    expect(at('easy')).toBeLessThan(at('moderate'));
+    expect(at('moderate')).toBeLessThan(at('hard'));
+    expect(at('hard')).toBeGreaterThan(netWorkoutKcal('cycling', 'moderate', 60, 78));
   });
 });

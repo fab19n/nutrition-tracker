@@ -126,6 +126,8 @@ export default function TodayScreen() {
   // Hero
   const figures = heroFigures({ view, paused, proteinLeft, festive });
   const closesAt = summary.window.closesAt;
+  // What a workout or bonus added to Left today (nothing on a paused day: there's no budget to add to).
+  const todayInput = paused ? undefined : view.days.find((d) => d.day === budget.today);
 
   // Check-in banner; the target suggestion notice (S40) takes the slot only when no check-in waits
   // (and only once the check-in has loaded, so the banners never swap places).
@@ -228,7 +230,15 @@ export default function TodayScreen() {
         className={styles.hero}
         {...figures}
         bars={weekBarsFor(view, paused)}
-        captionLeft={eatenCaption({ mealCount: meals.length, kcal: summary.kcal, closesAt, now, tz })}
+        captionLeft={eatenCaption({
+          mealCount: meals.length,
+          kcal: summary.kcal,
+          closesAt,
+          now,
+          tz,
+          workoutKcal: todayInput?.workoutKcal ?? 0,
+          bonusKcal: todayInput?.bonusKcal ?? 0,
+        })}
         captionRight={paused ? undefined : makanCaption(budget)}
         onPress={() => open('budget')}
         ariaLabel={heroAriaLabel(figures, paused)}

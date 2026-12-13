@@ -6,6 +6,7 @@ import { WorkoutForm, type WorkoutFormProps } from './WorkoutForm';
 import {
   MINUTES,
   WORKOUT_TYPES,
+  TYPE_COLUMNS,
   gridMove,
   initialWorkoutValue,
   lineMove,
@@ -17,8 +18,9 @@ import {
 } from './workoutOptions';
 
 describe('workout options', () => {
-  it('lists the eight types in the design order', () => {
-    expect(WORKOUT_TYPES).toEqual(['walking', 'futsal', 'badminton', 'gym', 'running', 'cycling', 'swimming', 'other']);
+  it('lists the nine types in the design order', () => {
+    expect(WORKOUT_TYPES).toEqual(['walking', 'hiking', 'futsal', 'badminton', 'gym', 'running', 'cycling', 'swimming', 'other']);
+    expect(workoutName('hiking')).toBe('Hiking');
     expect(workoutName('futsal')).toBe('Futsal');
     expect(workoutName('other')).toBe('Workout');
   });
@@ -62,18 +64,27 @@ describe('workout options', () => {
   });
 
   it('moves around the 4 × 2 grid with the arrow keys', () => {
-    expect(gridMove(0, 'ArrowRight', 8)).toBe(1);
-    expect(gridMove(7, 'ArrowRight', 8)).toBe(0);
-    expect(gridMove(0, 'ArrowLeft', 8)).toBe(7);
-    expect(gridMove(1, 'ArrowDown', 8)).toBe(5);
-    expect(gridMove(5, 'ArrowDown', 8)).toBe(1);
-    expect(gridMove(5, 'ArrowUp', 8)).toBe(1);
-    expect(gridMove(2, 'ArrowUp', 8)).toBe(6);
-    expect(gridMove(2, 'ArrowUp', 7)).toBe(6);
-    expect(gridMove(3, 'ArrowUp', 7)).toBe(3);
-    expect(gridMove(4, 'Home', 8)).toBe(0);
-    expect(gridMove(4, 'End', 8)).toBe(7);
-    expect(gridMove(4, 'Enter', 8)).toBeNull();
+    expect(gridMove(0, 'ArrowRight', 8, 4)).toBe(1);
+    expect(gridMove(7, 'ArrowRight', 8, 4)).toBe(0);
+    expect(gridMove(0, 'ArrowLeft', 8, 4)).toBe(7);
+    expect(gridMove(1, 'ArrowDown', 8, 4)).toBe(5);
+    expect(gridMove(5, 'ArrowDown', 8, 4)).toBe(1);
+    expect(gridMove(5, 'ArrowUp', 8, 4)).toBe(1);
+    expect(gridMove(2, 'ArrowUp', 8, 4)).toBe(6);
+    expect(gridMove(2, 'ArrowUp', 7, 4)).toBe(6);
+    expect(gridMove(3, 'ArrowUp', 7, 4)).toBe(3);
+    expect(gridMove(4, 'Home', 8, 4)).toBe(0);
+    expect(gridMove(4, 'End', 8, 4)).toBe(7);
+    expect(gridMove(4, 'Enter', 8, 4)).toBeNull();
+  });
+
+  it('moves around the form’s 3 × 3 grid with the arrow keys', () => {
+    expect(TYPE_COLUMNS).toBe(3);
+    expect(gridMove(2, 'ArrowRight', 9)).toBe(3);
+    expect(gridMove(1, 'ArrowDown', 9)).toBe(4);
+    expect(gridMove(7, 'ArrowDown', 9)).toBe(1);
+    expect(gridMove(0, 'ArrowUp', 9)).toBe(6);
+    expect(gridMove(8, 'ArrowRight', 9)).toBe(0);
   });
 
   it('moves along the intensity row with the arrow keys, wrapping', () => {
@@ -110,7 +121,7 @@ describe('WorkoutForm (C51)', () => {
   it('shows the type grid, time, intensity and the live estimate', () => {
     render(<Harness />);
     const types = screen.getByRole('radiogroup', { name: 'Activity' });
-    expect(types.querySelectorAll('[role="radio"]')).toHaveLength(8);
+    expect(types.querySelectorAll('[role="radio"]')).toHaveLength(9);
     expect(screen.getByRole('radio', { name: 'Futsal' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: 'Futsal' })).toHaveAttribute('tabindex', '0');
     expect(screen.getByRole('radio', { name: 'Walking' })).toHaveAttribute('tabindex', '-1');
@@ -147,7 +158,7 @@ describe('WorkoutForm (C51)', () => {
     expect(screen.getByRole('radio', { name: 'Badminton' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: 'Badminton' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByRole('radio', { name: 'Swimming' })).toHaveFocus();
+    expect(screen.getByRole('radio', { name: 'Cycling' })).toHaveFocus();
     await user.keyboard('{End}');
     expect(screen.getByRole('radio', { name: 'Other' })).toHaveAttribute('aria-checked', 'true');
   });

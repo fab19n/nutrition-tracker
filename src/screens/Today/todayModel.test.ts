@@ -161,6 +161,13 @@ describe('week bars and captions', () => {
     );
     expect(eatenCaption({ mealCount: 0, kcal: 0, now: NOW, tz: 'Asia/Kuala_Lumpur' })).toBe('Nothing logged yet');
 
+    // A workout or bonus says what it added to Left today.
+    const tz = 'Asia/Kuala_Lumpur';
+    expect(eatenCaption({ mealCount: 4, kcal: 1192, closesAt, now: NOW, tz, workoutKcal: 760 })).toBe('1,192 eaten · +760 workout · window closes 10:40pm');
+    expect(eatenCaption({ mealCount: 4, kcal: 1192, now: NOW, tz, bonusKcal: 300 })).toBe('1,192 eaten · +300 bonus');
+    expect(eatenCaption({ mealCount: 0, kcal: 0, now: NOW, tz, workoutKcal: 760, bonusKcal: 300 })).toBe('Nothing logged yet · +1,060 workout + bonus');
+    expect(eatenCaption({ mealCount: 2, kcal: 1230, now: NOW, tz, workoutKcal: 0, bonusKcal: 0 })).toBe('1,230 eaten');
+
     expect(makanCaption(week(DEMO_EATEN, '2026-10-17'))).toBe('Sat: 2,450 room');
     expect(makanCaption(week(DEMO_EATEN))).toBe('Sat: not planned');
     expect(makanCaption(week(DEMO_EATEN, undefined, '2026-10-17'))).toBe('Sun: not planned');

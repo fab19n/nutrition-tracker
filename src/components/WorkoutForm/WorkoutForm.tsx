@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Activity, Bike, Dumbbell, Feather, Footprints, Goal, Minus, Plus, Timer, WavesLadder, type LucideIcon } from 'lucide-react';
+import { Activity, Bike, Dumbbell, Feather, Footprints, Goal, Minus, Mountain, Plus, Timer, WavesLadder, type LucideIcon } from 'lucide-react';
 import { Chip } from '@/components/ui/Chip';
 import { fmtApprox, fmtInt } from '@/domain/format';
 import type { Intensity, WorkoutType } from '@/domain/types';
@@ -21,6 +21,7 @@ import styles from './WorkoutForm.module.css';
 /** One outline icon per type (Lucide has no shuttlecock or runner: a feather and a stopwatch stand in). */
 export const WORKOUT_TYPE_ICON: Record<WorkoutType, LucideIcon> = {
   walking: Footprints,
+  hiking: Mountain,
   futsal: Goal,
   badminton: Feather,
   gym: Dumbbell,
@@ -221,8 +222,8 @@ function Duration({ text, onChange, error, onLeave }: DurationProps) {
 }
 
 /**
- * @design C51 WorkoutForm — type picker (walking, futsal, badminton, gym, running, cycling,
- * swimming, other), duration stepper (±5 min, 5–300, typed), intensity easy / moderate / hard,
+ * @design C51 WorkoutForm — type picker (walking, hiking, futsal, badminton, gym, running,
+ * cycling, swimming, other), duration stepper (±5 min, 5–300, typed), intensity easy / moderate / hard,
  * and the live estimate "~470 kcal added to this week". Controlled; the screen works out the
  * estimate (netWorkoutKcal with the latest weight) and saves.
  */
