@@ -149,9 +149,10 @@ describe('weight-based rows', () => {
     expect(() => withRowGrams(typed as CookIngredient, 500)).toThrow(RangeError);
   });
 
-  it('measures raw rice by the cup', () => {
-    expect(riceCupGrams(2)).toBe(400);
-    expect(riceCupGrams(0.5)).toBe(100);
+  it('measures raw rice by the rice cooker cup', () => {
+    expect(riceCupGrams(2)).toBe(300);
+    expect(riceCupGrams(0.5)).toBe(75);
+    expect(riceCupGrams(1.5)).toBe(225);
   });
 
   it('keeps a kcal correction through a later weight change', () => {
@@ -278,8 +279,9 @@ describe('typed rows', () => {
   });
 
   it('reads raw rice by the cup or by weight', () => {
-    for (const text of ['2 cups rice', '2 cawan beras', 'beras basmathi 2 cups', '400 g rice']) {
-      expect(only(text), text).toMatchObject({ name: 'Beras', grams: 400, group: 'rawGrain', macros: { kcal: 1440 }, source: 'catalogue' });
+    // Two rice cooker cups.
+    for (const text of ['2 cups rice', '2 cawan beras', 'beras basmathi 2 cups', '300 g rice']) {
+      expect(only(text), text).toMatchObject({ name: 'Beras', grams: 300, group: 'rawGrain', macros: { kcal: 1080 }, source: 'catalogue' });
     }
     // Only the whole name: cooked rice and other rice things aren't raw rice.
     expect(only('500 g nasi').name).toBe('Nasi putih');
@@ -511,8 +513,8 @@ describe('typed foods the reader doesn’t know', () => {
   it.each(['white rice', 'ponni rice', 'jasmine rice', 'brown rice', 'basmathi rice', 'plain rice', 'beras ponni'])(
     'reads %s while cooking as raw rice, by weight and by the cup',
     (name) => {
-      for (const text of [`400 g ${name}`, `2 cups ${name}`, `2 cup ${name}`]) {
-        expect(typedRows(text, makeId)[0], text).toMatchObject({ name: 'Beras', group: 'rawGrain', grams: 400, macros: { kcal: 1440 } });
+      for (const text of [`300 g ${name}`, `2 cups ${name}`, `2 cup ${name}`]) {
+        expect(typedRows(text, makeId)[0], text).toMatchObject({ name: 'Beras', group: 'rawGrain', grams: 300, macros: { kcal: 1080 } });
       }
     },
   );

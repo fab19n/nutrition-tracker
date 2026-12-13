@@ -340,15 +340,50 @@ interface RawIngredient {
   group: IngredientGroup;
   /** A cup of it is a standard measure, so cups give a reliable weight (raw rice). */
   cupIsWeight?: boolean;
+  /** Grams in one of the cups it's measured with, when that isn't a 250 ml cup (the rice cooker's cup). */
+  cupGrams?: number;
   /**
    * Read only while cooking a meal (`weights`), and only as a line's whole name: "rice" there is
    * the raw grain, but "rice flour" is not. New pot reads these as it always has.
    */
   cookOnly?: boolean;
+  /** Read only when the line says how much ("1 tbsp chilli flakes"); a bare "rempah kari" stays the pot's spice allowance. */
+  measuredOnly?: boolean;
+  /** The row keeps the name as typed ("Sesame oil" style): one entry covers many sauces or spices. */
+  typedName?: boolean;
+  /** Any amount the line gives is a weight to rely on (spoons and pieces of a seasoning are small either way). */
+  amountIsWeight?: boolean;
 }
 
-/** A 250 ml cup of raw rice weighs about this much. */
-export const RICE_CUP_GRAMS = 200;
+/**
+ * A sauce, spice or fresh aromatic, read only while cooking a meal. Measured by the spoon unless
+ * `extra` says otherwise. Typed as a line of its own with an amount, it is counted by that amount,
+ * not as the whole pot's spice allowance (250 kcal for "1 tbsp chilli flakes" was the bug).
+ */
+function seasoning(terms: readonly string[], per100g: Macros, density: number, extra: Partial<RawIngredient> = {}): RawIngredient {
+  return {
+    name: sentenceCase(terms[0] ?? 'Seasoning'),
+    terms,
+    per100g,
+    unit: 'tbsp',
+    usual: 1,
+    pieceG: 1,
+    packG: 250,
+    density,
+    group: 'other',
+    cookOnly: true,
+    typedName: true,
+    amountIsWeight: true,
+    ...extra,
+  };
+}
+
+/**
+ * Raw rice by the cup means the rice cooker's own measuring cup (180 ml), as used at home. It
+ * holds about 150 g of raw white rice; a 250 ml kitchen cup would hold about 200 g.
+ */
+export const RICE_CUP_ML = 180;
+export const RICE_CUP_GRAMS = 150;
 
 const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
   beras: {
@@ -388,9 +423,10 @@ const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
     usual: 1,
     pieceG: 200,
     packG: 1000,
-    density: RICE_CUP_GRAMS / 250,
+    density: RICE_CUP_GRAMS / RICE_CUP_ML,
     group: 'rawGrain',
     cupIsWeight: true,
+    cupGrams: RICE_CUP_GRAMS,
   },
   'dhal-kering': {
     name: 'Dhal',
@@ -476,6 +512,89 @@ const RAW_INGREDIENTS: Readonly<Record<string, RawIngredient>> = {
     density: 1,
     group: 'other',
   },
+
+  // Sauces by the spoon (per 100 g; grams per ml from the bottle's thickness). With no amount a
+  // sauce is a tablespoon, not the 150 kcal placeholder.
+  kicap: seasoning(
+    ['soy sauce', 'light soy sauce', 'soya sauce', 'kicap', 'kicap cair', 'kicap masin', 'sos soya'],
+    { kcal: 55, proteinG: 8, carbsG: 5, fatG: 0.5 },
+    1.1,
+  ),
+  'kicap-pekat': seasoning(
+    ['dark soy sauce', 'dark soy', 'thick soy sauce', 'kicap pekat', 'kicap hitam'],
+    { kcal: 110, proteinG: 3, carbsG: 24, fatG: 0 },
+    1.25,
+  ),
+  'kicap-manis': seasoning(
+    ['kicap manis', 'sweet soy sauce', 'sweet sauce', 'kecap manis', 'sweet dark soy sauce', 'thick sweet soy sauce'],
+    { kcal: 280, proteinG: 3, carbsG: 66, fatG: 0 },
+    1.3,
+  ),
+  'sos-tiram': seasoning(['oyster sauce', 'sos tiram'], { kcal: 90, proteinG: 2, carbsG: 20, fatG: 0.2 }, 1.2),
+  'sos-ikan': seasoning(['fish sauce', 'sos ikan'], { kcal: 35, proteinG: 5, carbsG: 3.6, fatG: 0 }, 1.2),
+
+  // Spices and aromatics, only when the line measures them.
+  'rempah-kering': seasoning(
+    [
+      'chilli flakes', 'chili flakes', 'chile flakes', 'red chilli flakes', 'red pepper flakes', 'crushed chilli', 'crushed red pepper',
+      'chilli powder', 'chili powder', 'serbuk cili', 'cili serbuk', 'cili kering', 'dried chilli', 'dried chillies', 'paprika',
+      'curry powder', 'serbuk kari', 'rempah kari', 'rempah ratus', 'serbuk rempah', 'garam masala', 'five spice', 'five spice powder',
+      'turmeric', 'turmeric powder', 'serbuk kunyit', 'cumin', 'cumin powder', 'ground cumin', 'jintan', 'jintan putih', 'jintan manis',
+      'serbuk jintan', 'fennel seeds', 'coriander powder', 'ground coriander', 'coriander seeds', 'ketumbar', 'serbuk ketumbar',
+      'pepper', 'black pepper', 'ground black pepper', 'white pepper', 'ground white pepper', 'lada', 'lada hitam', 'lada putih',
+      'lada sulah', 'serbuk lada', 'cinnamon', 'cinnamon powder', 'kayu manis', 'star anise', 'bunga lawang', 'cardamom', 'pelaga',
+      'buah pelaga', 'cengkih', 'cengkeh', 'mustard seeds', 'biji sawi', 'fenugreek', 'halba',
+    ],
+    { kcal: 310, proteinG: 12, carbsG: 50, fatG: 10 },
+    // About 7 g a tablespoon of ground spice, 5 g of flakes.
+    0.45,
+    { measuredOnly: true },
+  ),
+  'cili-kisar': seasoning(
+    ['cili kisar', 'cili boh', 'chilli paste', 'chili paste', 'blended chilli', 'sambal paste'],
+    { kcal: 120, proteinG: 3, carbsG: 15, fatG: 6 },
+    1,
+    { measuredOnly: true },
+  ),
+  'bawang-putih': seasoning(
+    ['garlic', 'garlic clove', 'garlic cloves', 'bawang putih', 'ulas bawang putih', 'cloves garlic'],
+    { kcal: 149, proteinG: 6.4, carbsG: 33, fatG: 0.5 },
+    0.6,
+    { measuredOnly: true, unit: 'clove', pieceG: 5 },
+  ),
+  'bawang-merah': seasoning(
+    ['shallot', 'shallots', 'bawang merah', 'bawang kecil', 'red onion', 'red onions'],
+    { kcal: 72, proteinG: 2.5, carbsG: 17, fatG: 0.1 },
+    0.6,
+    { measuredOnly: true, unit: 'piece', pieceG: 15 },
+  ),
+  'bawang-besar': seasoning(
+    ['onion', 'onions', 'bawang besar', 'big onion', 'big onions', 'yellow onion', 'white onion', 'bawang holland'],
+    { kcal: 40, proteinG: 1.1, carbsG: 9.3, fatG: 0.1 },
+    0.6,
+    { measuredOnly: true, unit: 'piece', pieceG: 150 },
+  ),
+  halia: seasoning(
+    ['ginger', 'halia', 'fresh ginger', 'ginger root'],
+    { kcal: 80, proteinG: 1.8, carbsG: 18, fatG: 0.8 },
+    0.6,
+    { measuredOnly: true, unit: 'inch', pieceG: 10 },
+  ),
+  'cili-segar': seasoning(
+    [
+      'chilli', 'chili', 'chillies', 'chilies', 'red chilli', 'red chillies', 'green chilli', 'green chillies', 'cili', 'cili merah',
+      'cili hijau', 'cili padi', 'bird eye chilli', 'birds eye chilli', 'fresh chilli',
+    ],
+    { kcal: 40, proteinG: 1.9, carbsG: 8.8, fatG: 0.4 },
+    0.5,
+    { measuredOnly: true, unit: 'piece', pieceG: 10 },
+  ),
+  serai: seasoning(
+    ['lemongrass', 'serai', 'batang serai'],
+    { kcal: 99, proteinG: 1.8, carbsG: 25, fatG: 0.5 },
+    0.5,
+    { measuredOnly: true, unit: 'stalk', pieceG: 15 },
+  ),
 };
 
 function rawTermsWhere(cookOnly: boolean): ReadonlyMap<string, string> {
@@ -1246,18 +1365,23 @@ function groupFor(words: readonly string[]): { group?: IngredientGroup } {
 }
 
 /** A raw ingredient by weight, volume (its own density), pack or piece. */
-function rawEstimate(raw: RawIngredient, line: RecipeLine, target: RecipeTarget): Estimate {
+function rawEstimate(raw: RawIngredient, line: RecipeLine, target: RecipeTarget, words: readonly string[] = []): Estimate {
   const quantity = line.quantity ?? raw.usual;
   const unit = line.unit ?? raw.unit;
   let grams: number;
   if (unit === 'pack' || unit === 'can' || unit === 'whole') grams = quantity * raw.packG;
   else if (COUNT_UNITS.has(unit)) grams = quantity * raw.pieceG;
+  else if (unit === 'cup' && raw.cupGrams) grams = quantity * raw.cupGrams;
   else grams = gramsFor(quantity, unit, raw.density) ?? quantity * raw.pieceG;
   const label = raw.labels?.[unit] ?? UNIT_LABEL[unit];
   // Pieces and packs vary: only a typed weight (or a cup of raw rice) is a weight to rely on.
-  const known = typedGrams(line) ?? (raw.cupIsWeight && line.quantity !== undefined && unit === 'cup' ? grams : undefined);
+  const known =
+    typedGrams(line) ??
+    (raw.cupIsWeight && line.quantity !== undefined && unit === 'cup' ? grams : undefined) ??
+    (raw.amountIsWeight && line.quantity !== undefined ? grams : undefined);
+  const typed = words.filter((w) => !CONNECTORS.has(w)).join(' ');
   return {
-    name: raw.name,
+    name: raw.typedName && typed ? sentenceCase(typed) : raw.name,
     amount: `${quantityText(quantity)} ${label}`,
     macros: roundMacros(scaleMacros(raw.per100g, grams / 100)),
     source: 'catalogue',
@@ -1292,9 +1416,38 @@ function chickenPieces(item: CatalogueItem, line: RecipeLine, cut: { label: stri
 }
 
 /** The raw ingredient only a cook reads, when the line's whole name is one of its terms ("2 cups rice"). */
-function cookTargetFor(words: readonly string[]): NameMatch | undefined {
-  const id = COOK_TERMS.get(normaliseName(words.filter((w) => !CONNECTORS.has(w)).join(' ')));
-  return id ? { target: { kind: 'raw', id }, general: false } : undefined;
+function cookTargetFor(words: readonly string[], measured: boolean): NameMatch | undefined {
+  const named = words.filter((w) => !CONNECTORS.has(w));
+  // "minced garlic", "chopped shallots": the name without how it was cut, when the whole name isn't known.
+  const bare = named.filter((w) => !DESCRIPTORS.has(w));
+  for (const candidate of [named, bare]) {
+    const id = COOK_TERMS.get(normaliseName(candidate.join(' ')));
+    if (id && (measured || !RAW_INGREDIENTS[id]?.measuredOnly)) return { target: { kind: 'raw', id }, general: false };
+  }
+  return undefined;
+}
+
+/** The seasoning a row is, by its name, when its spoons and pieces are a weight (see seasoning). */
+function seasoningNamed(name: string): RawIngredient | undefined {
+  const match = cookTargetFor(parseRecipeLine(name).nameTokens, true);
+  const raw = match?.target.kind === 'raw' ? RAW_INGREDIENTS[match.target.id] : undefined;
+  return raw?.amountIsWeight ? raw : undefined;
+}
+
+/** Words that say only "oil" (or how it's used): such a line is plain Cooking oil. */
+const PLAIN_OIL_WORDS: ReadonlySet<string> = new Set([
+  'oil', 'oils', 'minyak', 'masak', 'cooking', 'sayur', 'vegetable', 'palm', 'sawit', 'goreng', 'menggoreng', 'frying', 'for', 'untuk',
+  'sudu', 'spoon', 'spoons',
+]);
+
+/**
+ * The name an oil line keeps when it names an oil of its own ("Sesame oil", "Minyak bijan"); the
+ * kcal are the same, about 120 a tablespoon, but the pot should say what went in. Undefined for
+ * plain oil.
+ */
+function oilNameFor(words: readonly string[]): string | undefined {
+  const named = words.filter((w) => !CONNECTORS.has(w) && !DESCRIPTORS.has(w) && !UNIT_FIRST_WORDS.has(w));
+  return named.some((w) => !PLAIN_OIL_WORDS.has(w)) ? sentenceCase(named.join(' ')) : undefined;
 }
 
 function oilPer100g(): Macros {
@@ -1307,7 +1460,7 @@ function estimateLine(line: RecipeLine, cook = false): Estimate | undefined {
   const cut = chickenCutIn(words);
   const match: NameMatch | undefined = cut
     ? { target: { kind: 'food', id: POT_INGREDIENT_IDS.chicken }, general: false }
-    : ((cook ? cookTargetFor(words) : undefined) ??
+    : ((cook ? cookTargetFor(words, line.quantity !== undefined) : undefined) ??
       matchName(words, line.unit !== undefined && RAW_UNITS.has(line.unit), tokenise(line.text)));
   const target = match?.target;
   const typedName = sentenceCase(words.join(' '));
@@ -1350,7 +1503,7 @@ function estimateLine(line: RecipeLine, cook = false): Estimate | undefined {
 
   if (target.kind === 'raw') {
     const raw = RAW_INGREDIENTS[target.id];
-    return raw ? rawEstimate(raw, line, target) : undefined;
+    return raw ? rawEstimate(raw, line, target, words) : undefined;
   }
 
   const item = byId(target.id);
@@ -1368,7 +1521,7 @@ function estimateLine(line: RecipeLine, cook = false): Estimate | undefined {
     const tbsp = oilTbspFor(line);
     const oil = oilIngredient(tbsp, '');
     return {
-      name: oil.name,
+      name: oilNameFor(words) ?? oil.name,
       amount: oil.amount,
       macros: oil.macros,
       source: oil.source,
@@ -1490,6 +1643,8 @@ export function splitRecipe(text: string, opts: SplitOptions = {}): PotIngredien
     let oilTbspTotal: number | undefined;
     // The merged oil line has a weight only when every oil line gave an amount.
     let oilAmountsGiven = true;
+    // The oil's name: one particular oil keeps its name ("Sesame oil"); a mix is Cooking oil.
+    const oilNames = new Set<string>();
     let aromatics: Estimate | undefined;
 
     const lines = splitRecipeLines(typeof text === 'string' ? text : '').map(parseRecipeLine);
@@ -1501,6 +1656,7 @@ export function splitRecipe(text: string, opts: SplitOptions = {}): PotIngredien
       if (!estimate) continue;
       if (estimate.isOil) {
         if (line.quantity === undefined) oilAmountsGiven = false;
+        oilNames.add(estimate.name);
         oilTbspTotal = (oilTbspTotal ?? 0) + (oilTbsp(estimate) ?? DEFAULT_OIL_TBSP);
         continue;
       }
@@ -1517,6 +1673,8 @@ export function splitRecipe(text: string, opts: SplitOptions = {}): PotIngredien
     const ingredients = rows.map((row, index) => toIngredient(row, makeId(index), opts.weights));
     if (oilTbspTotal !== undefined) {
       const oil = oilIngredient(oilTbspTotal, makeId(ingredients.length));
+      const [onlyName] = oilNames;
+      if (oilNames.size === 1 && onlyName) oil.name = onlyName;
       if (opts.weights) {
         const weighed = oilAmountsGiven ? weighedFor(oilTbspTotal * OIL_GRAMS_PER_TBSP, oilPer100g()) : {};
         ingredients.push(toIngredient({ ...oil, group: 'oil', ...weighed }, oil.id, true));
@@ -1554,6 +1712,12 @@ function readTypedWeight(row: WeighedRow, amount: string): { grams: number; amou
   const isOil = row.isOil === true || row.group === 'oil';
   const spoons = (tbsp: number) => ({ grams: tbsp * OIL_GRAMS_PER_TBSP, amount: `${quantityText(tbsp)} tbsp` });
   const plain = (grams: number) => ({ grams, amount: weightText(grams) });
+  // A sauce or spice row ("Chilli flakes") is weighed by its spoons and pieces, keeping the words typed.
+  const seasoning = isOil ? undefined : seasoningNamed(row.name);
+  if (seasoning && line.unit !== undefined && (VOLUME_UNITS.has(line.unit) || COUNT_UNITS.has(line.unit))) {
+    const grams = COUNT_UNITS.has(line.unit) ? quantity * seasoning.pieceG : (gramsFor(quantity, line.unit, seasoning.density) ?? 0);
+    return { grams, amount: `${quantityText(quantity)} ${UNIT_LABEL[line.unit]}` };
+  }
   switch (line.unit) {
     case 'g':
     case 'kg':

@@ -290,7 +290,7 @@ function WeightForm({ row, check, onSave, onPackChoice, onConfirm, onCancel }: W
         <div className={styles.field}>
           <label htmlFor={`${id}-weight`} className={styles.fieldLabel}>
             {unit === 'cups'
-              ? 'Cups of raw rice (250 ml cup)'
+              ? 'Cups of raw rice (rice cooker cup)'
               : unit === 'tbsp'
                 ? 'Tablespoons of oil or ghee'
                 : confirming

@@ -540,7 +540,7 @@ describe('editing a weight-based row', () => {
     const packed = { ...label, packGrams: 1000 };
     expect(reestimateIngredient(packed, 'half')).toMatchObject({ grams: 500, amount: '500 g' });
     expect(reestimateIngredient(packed, '¼')).toMatchObject({ grams: 250 });
-    expect(reestimateIngredient({ ...label, group: 'rawGrain' as const }, '2 cups')).toMatchObject({ grams: 400 });
+    expect(reestimateIngredient({ ...label, group: 'rawGrain' as const }, '2 cups')).toMatchObject({ grams: 300 });
     expect(reestimateIngredient({ ...label, group: 'liquid' as const }, '1 cawan')).toMatchObject({ grams: 250 });
     expect(reestimateIngredient(label, '1 cup').grams).toBeUndefined();
     expect(reestimateIngredient(label, '2 tbsp').grams).toBeUndefined();
@@ -627,7 +627,11 @@ describe('water, ice and salt only claim a line that is plainly them', () => {
   });
 
   it('reads garam masala as spices, not salt', () => {
-    for (const row of both('2 sudu garam masala')) expect(row.name).toBe('Rempah and bawang');
+    const [pot, cook] = both('2 sudu garam masala');
+    expect(pot?.name).toBe('Rempah and bawang');
+    // Cooking a meal, a measured spice is counted by its spoons.
+    expect(cook?.name).toBe('Garam masala');
+    expect(cook?.macros.kcal).toBeGreaterThan(0);
   });
 
   it.each(['500 ml chicken stock', '500 ml stock ayam', '500 ml air ayam', '500 ml air rebusan ayam'])('doesn’t count "%s" as a chicken', (text) => {
@@ -685,5 +689,101 @@ describe('water, ice and salt only claim a line that is plainly them', () => {
     '1 big glass water', '500 ml water to cook rice',
   ])('counts the everyday wording "%s" as nothing', (text) => {
     for (const row of both(text)) expect(row.macros.kcal).toBe(0);
+  });
+});
+
+describe('seasonings typed while cooking a meal', () => {
+  const cook = (text: string) => splitRecipe(text, { weights: true });
+  const one = (text: string) => {
+    const rows = cook(text);
+    expect(rows).toHaveLength(1);
+    return rows[0]!;
+  };
+
+  it('counts a measured spice by its spoons, not as the whole pot\'s 250 kcal allowance', () => {
+    const row = one('1 tablespoon of chilli flakes');
+    expect(row.name).toBe('Chilli flakes');
+    expect(row.amount).toBe('1 tbsp');
+    expect(row.grams).toBeCloseTo(6.8, 1);
+    expect(row.macros.kcal).toBeGreaterThan(10);
+    expect(row.macros.kcal).toBeLessThan(40);
+    expect(row.per100g).toBeDefined();
+  });
+
+  it.each([
+    ['3 cloves garlic', 'Garlic', 15],
+    ['minced garlic 2 tsp', 'Minced garlic', 6],
+    ['1 shallot', 'Shallot', 15],
+    ['1 inci halia', 'Halia', 10],
+    ['2 batang serai', 'Serai', 30],
+  ])('weighs "%s" as %s, %d g', (text, name, grams) => {
+    const row = one(text);
+    expect(row.name).toBe(name);
+    expect(row.grams).toBeCloseTo(grams, 1);
+    expect(row.macros.kcal).toBeLessThan(60);
+  });
+
+  it('keeps one allowance for spices listed without an amount', () => {
+    const rows = cook('rempah kari, bawang');
+    expect(rows.map((r) => [r.name, r.macros.kcal])).toEqual([['Rempah and bawang', 250]]);
+  });
+
+  it('leaves New pot\'s reading alone', () => {
+    expect(splitRecipe('1 tablespoon of chilli flakes').map((r) => r.name)).toEqual(['Rempah and bawang']);
+  });
+
+  it.each([
+    ['1 tbsp sweet sauce', 'Sweet sauce', 40, 70],
+    ['1 tbsp kicap manis', 'Kicap manis', 40, 70],
+    ['1 tbsp oyster sauce', 'Oyster sauce', 5, 25],
+    ['1 tsp dark soy sauce', 'Dark soy sauce', 3, 15],
+    ['1 tbsp soy sauce', 'Soy sauce', 5, 15],
+    ['1 tbsp fish sauce', 'Fish sauce', 3, 15],
+  ])('knows the sauce in "%s" (%s) instead of a rough guess', (text, name, low, high) => {
+    const row = one(text);
+    expect(row.name).toBe(name);
+    expect(row.source).toBe('catalogue');
+    expect(row.roughGuess).toBeUndefined();
+    expect(row.macros.kcal).toBeGreaterThanOrEqual(low);
+    expect(row.macros.kcal).toBeLessThanOrEqual(high);
+  });
+
+  it('takes a sauce with no amount as a tablespoon, without claiming a weight', () => {
+    const row = one('soy sauce');
+    expect(row.amount).toBe('1 tbsp');
+    expect(row.grams).toBeUndefined();
+    expect(row.macros.kcal).toBeLessThan(15);
+  });
+
+  it('rescales a spice row when its amount is changed to more spoons', () => {
+    const row = one('1 tablespoon of chilli flakes');
+    const edited = reestimateIngredient(row, '2 tbsp');
+    expect(edited.amount).toBe('2 tbsp');
+    expect(edited.grams).toBeCloseTo(13.5, 1);
+    expect(edited.macros.kcal).toBe(row.macros.kcal * 2);
+  });
+});
+
+describe('an oil with a name of its own', () => {
+  it.each([
+    ['1 tablespoon of sesame oil', 'Sesame oil'],
+    ['minyak bijan 1 sudu', 'Minyak bijan'],
+    ['2 tbsp olive oil', 'Olive oil'],
+  ])('keeps "%s" as %s, at oil\'s kcal', (text, name) => {
+    for (const weights of [false, true]) {
+      const [row] = splitRecipe(text, { weights });
+      expect(row?.name).toBe(name);
+      expect(row?.isOil).toBe(true);
+      expect(row?.macros.kcal).toBe(120 * (oilTbsp(row!) ?? 0));
+    }
+  });
+
+  it.each(['4 sudu minyak', '2 tbsp cooking oil', 'minyak masak 2 sudu', '1 tbsp vegetable oil'])('calls plain "%s" Cooking oil', (text) => {
+    expect(splitRecipe(text)[0]?.name).toBe('Cooking oil');
+  });
+
+  it('calls oils of different kinds together Cooking oil', () => {
+    const rows = splitRecipe('2 sudu minyak, 1 sudu minyak bijan');
+    expect(rows.map((r) => [r.name, r.amount])).toEqual([['Cooking oil', '3 tbsp']]);
   });
 });

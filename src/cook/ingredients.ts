@@ -73,7 +73,7 @@ export function selectedPackChoice(row: Pick<CookIngredient, 'packGrams' | 'gram
   return PACK_CHOICES.find((choice) => packChoiceGrams(row, choice) === row.grams);
 }
 
-/** Raw rice measured by the 250 ml cup. */
+/** Raw rice measured by the rice cooker's cup (180 ml, about 150 g). */
 export function riceCupGrams(cups: number): number {
   return round1(cups * RICE_CUP_GRAMS);
 }

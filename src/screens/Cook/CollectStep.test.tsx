@@ -374,17 +374,17 @@ describe('ingredient rows', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('takes raw rice in cups', async () => {
+  it('takes raw rice in rice cooker cups', async () => {
     const cook = await seedCook('Rice', [weighed('Beras', undefined, 360, { group: 'rawGrain' })]);
     const { user } = await open(cook.id);
     await user.click(screen.getByRole('button', { name: 'Cups or grams of Beras' }));
     const dialog = sheet('How much Beras went in?');
     await user.click(within(dialog).getByRole('button', { name: 'Cups' }));
     await user.click(within(dialog).getByRole('button', { name: '1½ cups' }));
-    expect(dialog).toHaveTextContent("That's about 300 g of raw rice.");
+    expect(dialog).toHaveTextContent("That's about 225 g of raw rice.");
     await user.click(within(dialog).getByRole('button', { name: 'Save weight' }));
-    await expect.poll(async () => (await storedRows(cook.id))[0]?.grams).toBe(300);
-    await waitFor(() => expect(total()).toBe('~1,080 kcal'));
+    await expect.poll(async () => (await storedRows(cook.id))[0]?.grams).toBe(225);
+    await waitFor(() => expect(total()).toBe('~810 kcal'));
   });
 
   it('refuses a weight that isn’t one', async () => {
