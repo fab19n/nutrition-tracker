@@ -15,6 +15,7 @@ export const NASI_LEMAK: CatalogueItem[] = [
     ]),
     uncertainty: 0.2,
     note: 'Small wrapped pack: coconut rice, sambal, ikan bilis, kacang, half an egg and timun.',
+    addOns: ['sambal'],
   }),
   dish({
     id: 'nasi-lemak-ayam-goreng',
@@ -29,6 +30,7 @@ export const NASI_LEMAK: CatalogueItem[] = [
     uncertainty: 0.25,
     note: 'Coconut rice, sambal, egg, ikan bilis, kacang and a fried chicken piece.',
     swaps: ['nasi-lemak-bungkus'],
+    addOns: ['sambal'],
   }),
   dish({
     id: 'nasi-lemak-rendang',
@@ -43,6 +45,7 @@ export const NASI_LEMAK: CatalogueItem[] = [
     uncertainty: 0.25,
     note: 'Coconut rice and sides with a scoop of rendang.',
     swaps: ['nasi-lemak-bungkus'],
+    addOns: ['sambal'],
   }),
   dish({
     id: 'nasi-lemak-sotong',
@@ -57,6 +60,7 @@ export const NASI_LEMAK: CatalogueItem[] = [
     uncertainty: 0.25,
     note: 'Coconut rice and sides with sambal sotong.',
     swaps: ['nasi-lemak-bungkus'],
+    addOns: ['sambal'],
   }),
   dish({
     id: 'nasi-lemak-telur',
@@ -71,6 +75,7 @@ export const NASI_LEMAK: CatalogueItem[] = [
     uncertainty: 0.2,
     note: 'Coconut rice and sides with a fried egg.',
     swaps: ['nasi-lemak-bungkus'],
+    addOns: ['sambal'],
   }),
   dish({
     id: 'sambal',

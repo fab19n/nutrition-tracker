@@ -180,6 +180,12 @@ describe('add-ons', () => {
       expect(byId(id)?.addOns, id).toEqual(['chilli-flakes-oil', 'chilli-paste', 'green-chilli-paste']);
     }
   });
+
+  it('offers extra sambal on every nasi lemak', () => {
+    for (const id of ['nasi-lemak-bungkus', 'nasi-lemak-ayam-goreng', 'nasi-lemak-rendang', 'nasi-lemak-sotong', 'nasi-lemak-telur', 'rice-nasi-lemak']) {
+      expect(byId(id)?.addOns, id).toEqual(['sambal']);
+    }
+  });
 });
 
 describe('plate builder trays', () => {

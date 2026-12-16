@@ -37,6 +37,7 @@ const BASES: CatalogueItem[] = [
     defaultVariant: 1,
     uncertainty: 0.2,
     note: 'Rice cooked in santan, about 150 g a scoop. Sambal and sides are separate.',
+    addOns: ['sambal'],
   }),
   dish({
     id: 'bihun-tray',
