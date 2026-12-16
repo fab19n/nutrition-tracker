@@ -130,6 +130,23 @@ describe('Review', () => {
     expect(usual?.placeId).toBe(DEMO_IDS.places.nasiKandar);
   });
 
+  it('adds a pan mee chilli with one tap, and drops that pill once it is on the meal', async () => {
+    const user = userEvent.setup();
+    useUiStore.getState().setReviewDraft({
+      ...textDraft('chilli pan mee', context()),
+      items: [itemFromCatalogue(byId('chilli-pan-mee')!, { id: 'pan-mee' })],
+    });
+    renderLogRoutes(PATHS.review);
+
+    const extras = await screen.findByRole('group', { name: 'Add to Chilli pan mee' });
+    await user.click(within(extras).getByRole('button', { name: 'Chilli flakes in oil' }));
+    expect(await itemNames()).toEqual(['Chilli pan mee', 'Chilli flakes in oil']);
+    expect(screen.getByRole('group', { name: 'Chilli flakes in oil portion' })).toBeInTheDocument();
+    expect(within(extras).queryByRole('button', { name: 'Chilli flakes in oil' })).not.toBeInTheDocument();
+    expect(within(extras).getByRole('button', { name: 'Chilli paste' })).toBeInTheDocument();
+    expect(within(extras).getByRole('button', { name: 'Green chilli paste' })).toBeInTheDocument();
+  });
+
   it('swaps and removes items', async () => {
     const user = userEvent.setup();
     useUiStore.getState().setReviewDraft({

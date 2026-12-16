@@ -136,3 +136,40 @@
   position: absolute;
   inset: -7px -6px;
 }
+
+/* Extras for the dish (chilli flakes on pan mee): an outlined pill reads as "add", unlike the filled portion chips. */
+.addOns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.addOn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border: 1px dashed var(--muted);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Keep a 44px hit area on the small pill. */
+.addOn::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}

@@ -3661,6 +3661,16 @@
   "unit": "a bowl",
   "variants": [
    {
+    "id": "small",
+    "label": "Small",
+    "macros": {
+     "kcal": 500,
+     "proteinG": 20.2,
+     "carbsG": 52.4,
+     "fatG": 23.4
+    }
+   },
+   {
     "id": "normal",
     "label": "Normal",
     "macros": {
@@ -3681,8 +3691,342 @@
     }
    }
   ],
-  "defaultVariant": 0,
+  "defaultVariant": 1,
   "uncertainty": 0.25
+ },
+ {
+  "id": "spicy-soup-pan-mee",
+  "name": "Spicy soup pan mee",
+  "aliases": [
+   "spicy pan mee soup",
+   "chilli soup pan mee",
+   "pan mee sup pedas",
+   "pan mee soup pedas",
+   "spicy ban mian"
+  ],
+  "category": "noodles",
+  "unit": "a bowl",
+  "variants": [
+   {
+    "id": "small",
+    "label": "Small",
+    "macros": {
+     "kcal": 450,
+     "proteinG": 19.2,
+     "carbsG": 52.5,
+     "fatG": 17.9
+    }
+   },
+   {
+    "id": "normal",
+    "label": "Normal",
+    "macros": {
+     "kcal": 540,
+     "proteinG": 23,
+     "carbsG": 63,
+     "fatG": 21.5
+    }
+   },
+   {
+    "id": "big",
+    "label": "Big",
+    "macros": {
+     "kcal": 680,
+     "proteinG": 29,
+     "carbsG": 79.3,
+     "fatG": 27.1
+    }
+   }
+  ],
+  "defaultVariant": 1,
+  "uncertainty": 0.2
+ },
+ {
+  "id": "tom-yum-pan-mee",
+  "name": "Tom yum pan mee",
+  "aliases": [
+   "tom yam pan mee",
+   "tomyam pan mee",
+   "tom yum ban mian",
+   "pan mee tom yam"
+  ],
+  "category": "noodles",
+  "unit": "a bowl",
+  "variants": [
+   {
+    "id": "small",
+    "label": "Small",
+    "macros": {
+     "kcal": 460,
+     "proteinG": 19.7,
+     "carbsG": 52.6,
+     "fatG": 18.5
+    }
+   },
+   {
+    "id": "normal",
+    "label": "Normal",
+    "macros": {
+     "kcal": 560,
+     "proteinG": 24,
+     "carbsG": 64,
+     "fatG": 22.5
+    }
+   },
+   {
+    "id": "big",
+    "label": "Big",
+    "macros": {
+     "kcal": 700,
+     "proteinG": 30,
+     "carbsG": 80,
+     "fatG": 28.1
+    }
+   }
+  ],
+  "defaultVariant": 1,
+  "uncertainty": 0.25
+ },
+ {
+  "id": "mala-pan-mee",
+  "name": "Mala pan mee",
+  "aliases": [
+   "mala soup pan mee",
+   "mala ban mian",
+   "pan mee mala",
+   "ma la pan mee"
+  ],
+  "category": "noodles",
+  "unit": "a bowl",
+  "variants": [
+   {
+    "id": "small",
+    "label": "Small",
+    "macros": {
+     "kcal": 510,
+     "proteinG": 19.7,
+     "carbsG": 52.6,
+     "fatG": 24.3
+    }
+   },
+   {
+    "id": "normal",
+    "label": "Normal",
+    "macros": {
+     "kcal": 620,
+     "proteinG": 24,
+     "carbsG": 64,
+     "fatG": 29.5
+    }
+   },
+   {
+    "id": "big",
+    "label": "Big",
+    "macros": {
+     "kcal": 770,
+     "proteinG": 29.8,
+     "carbsG": 79.5,
+     "fatG": 36.6
+    }
+   }
+  ],
+  "defaultVariant": 1,
+  "uncertainty": 0.25
+ },
+ {
+  "id": "curry-pan-mee",
+  "name": "Curry pan mee",
+  "aliases": [
+   "curry ban mian",
+   "pan mee kari",
+   "pan mee curry",
+   "kari pan mee"
+  ],
+  "category": "noodles",
+  "unit": "a bowl",
+  "variants": [
+   {
+    "id": "small",
+    "label": "Small",
+    "macros": {
+     "kcal": 560,
+     "proteinG": 19.8,
+     "carbsG": 54.4,
+     "fatG": 28.8
+    }
+   },
+   {
+    "id": "normal",
+    "label": "Normal",
+    "macros": {
+     "kcal": 680,
+     "proteinG": 24,
+     "carbsG": 66,
+     "fatG": 35
+    }
+   },
+   {
+    "id": "big",
+    "label": "Big",
+    "macros": {
+     "kcal": 850,
+     "proteinG": 30,
+     "carbsG": 82.5,
+     "fatG": 43.8
+    }
+   }
+  ],
+  "defaultVariant": 1,
+  "uncertainty": 0.25
+ },
+ {
+  "id": "chilli-flakes-oil",
+  "name": "Chilli flakes in oil",
+  "aliases": [
+   "pan mee chilli",
+   "pan mee chilli flakes",
+   "fried chilli flakes",
+   "chilli oil",
+   "chili oil",
+   "cili kering goreng"
+  ],
+  "category": "gravy",
+  "unit": "a tbsp",
+  "variants": [
+   {
+    "id": "1-tsp",
+    "label": "1 tsp",
+    "grams": 4,
+    "macros": {
+     "kcal": 30,
+     "proteinG": 0.4,
+     "carbsG": 0.7,
+     "fatG": 3
+    }
+   },
+   {
+    "id": "1-tbsp",
+    "label": "1 tbsp",
+    "grams": 12,
+    "macros": {
+     "kcal": 85,
+     "proteinG": 1,
+     "carbsG": 2,
+     "fatG": 8.5
+    }
+   },
+   {
+    "id": "2-tbsp",
+    "label": "2 tbsp",
+    "grams": 24,
+    "macros": {
+     "kcal": 170,
+     "proteinG": 2,
+     "carbsG": 4,
+     "fatG": 17
+    }
+   }
+  ],
+  "defaultVariant": 1,
+  "uncertainty": 0.25
+ },
+ {
+  "id": "chilli-paste",
+  "name": "Chilli paste",
+  "aliases": [
+   "chili paste",
+   "red chilli paste",
+   "chilli dip",
+   "pan mee chilli paste"
+  ],
+  "category": "gravy",
+  "unit": "a tbsp",
+  "variants": [
+   {
+    "id": "1-tsp",
+    "label": "1 tsp",
+    "grams": 5,
+    "macros": {
+     "kcal": 7,
+     "proteinG": 0.1,
+     "carbsG": 0.9,
+     "fatG": 0.4
+    }
+   },
+   {
+    "id": "1-tbsp",
+    "label": "1 tbsp",
+    "grams": 15,
+    "macros": {
+     "kcal": 20,
+     "proteinG": 0.4,
+     "carbsG": 2.5,
+     "fatG": 1
+    }
+   },
+   {
+    "id": "2-tbsp",
+    "label": "2 tbsp",
+    "grams": 30,
+    "macros": {
+     "kcal": 40,
+     "proteinG": 0.8,
+     "carbsG": 5,
+     "fatG": 2
+    }
+   }
+  ],
+  "defaultVariant": 1,
+  "uncertainty": 0.3
+ },
+ {
+  "id": "green-chilli-paste",
+  "name": "Green chilli paste",
+  "aliases": [
+   "green chili paste",
+   "green chilli sauce",
+   "green chilli dip",
+   "pickled green chilli"
+  ],
+  "category": "gravy",
+  "unit": "a tbsp",
+  "variants": [
+   {
+    "id": "1-tsp",
+    "label": "1 tsp",
+    "grams": 5,
+    "macros": {
+     "kcal": 4,
+     "proteinG": 0.1,
+     "carbsG": 0.7,
+     "fatG": 0.1
+    }
+   },
+   {
+    "id": "1-tbsp",
+    "label": "1 tbsp",
+    "grams": 15,
+    "macros": {
+     "kcal": 12,
+     "proteinG": 0.3,
+     "carbsG": 2,
+     "fatG": 0.4
+    }
+   },
+   {
+    "id": "2-tbsp",
+    "label": "2 tbsp",
+    "grams": 30,
+    "macros": {
+     "kcal": 24,
+     "proteinG": 0.6,
+     "carbsG": 4,
+     "fatG": 0.8
+    }
+   }
+  ],
+  "defaultVariant": 1,
+  "uncertainty": 0.15
  },
  {
   "id": "hokkien-mee",

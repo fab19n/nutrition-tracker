@@ -165,6 +165,23 @@ describe('swaps', () => {
   });
 });
 
+describe('add-ons', () => {
+  it('reference existing, different items', () => {
+    for (const it of CATALOGUE) {
+      for (const addOnId of it.addOns ?? []) {
+        expect(byId(addOnId), `${it.id} → ${addOnId}`).toBeDefined();
+        expect(addOnId, it.id).not.toBe(it.id);
+      }
+    }
+  });
+
+  it('offers the table chillies on every pan mee', () => {
+    for (const id of ['pan-mee', 'chilli-pan-mee', 'spicy-soup-pan-mee', 'tom-yum-pan-mee', 'mala-pan-mee', 'curry-pan-mee']) {
+      expect(byId(id)?.addOns, id).toEqual(['chilli-flakes-oil', 'chilli-paste', 'green-chilli-paste']);
+    }
+  });
+});
+
 describe('plate builder trays', () => {
   it('has at least 10 tray dishes, one variant each, in every group', () => {
     const trays = trayDishes();

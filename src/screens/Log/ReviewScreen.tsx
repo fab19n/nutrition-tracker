@@ -27,8 +27,10 @@ import type { EstimateRequest } from '@/estimate/types';
 import { useUiStore, type ReviewDraft } from '@/state/ui';
 import type { LogNavState } from './drafts';
 import { answeredItems, answerRequest, correctionRequest } from './followUp';
+import { addOnsFor } from './addOns';
 import { useOnline, useRecentPlaces } from './hooks';
 import { ItemSearchSheet } from './ItemSearchSheet';
+import { learnedItem } from './library';
 import { MealContextChips } from './MealContextChips';
 import { mealDayOf, slotFor, timeSettings, type MealContext, type TimeId } from './mealTime';
 import { cleanPriceInput, parsePrice, priceText } from './price';
@@ -329,6 +331,11 @@ function Review({ draft }: { draft: ReviewDraft }) {
             item={item}
             kcalLabel={fmtApprox(roundTo10(itemMacros(item).kcal))}
             onSelectVariant={(i) => updateDraftItem(index, answered(selectVariant(item, i)))}
+            addOns={addOnsFor(item, items)}
+            onAddOn={(id) => {
+              const food = addOnsFor(item, items).find((f) => f.id === id);
+              if (food) addDraftItem(learnedItem(food, libraryCtx));
+            }}
             onRemove={() => removeDraftItem(index)}
             onSwap={() => setSearch({ mode: 'swap', index })}
             pendingReason={online ? 'unavailable' : 'offline'}

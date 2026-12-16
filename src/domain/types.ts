@@ -88,6 +88,8 @@ export interface CatalogueItem {
   note?: string;
   /** Ids of lighter related items, used for "Lighter swap" suggestions. */
   swaps?: string[];
+  /** Ids of extras people add to this dish at the table (chilli flakes on pan mee), offered as one-tap pills on Review. */
+  addOns?: string[];
   /** Economy-rice tray dish shown in the plate builder (S24). */
   plateGroup?: 'protein' | 'vegetables' | 'tofuEgg';
   /** Follow-up question worth asking when this item is uncertain (C25). */

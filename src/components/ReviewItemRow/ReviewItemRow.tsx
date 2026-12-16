@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { ArrowLeftRight, CloudOff, MessageSquareText, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, CloudOff, MessageSquareText, Plus, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { PortionChips } from '@/components/PortionChips/PortionChips';
 import { SourceTag } from '@/components/SourceTag/SourceTag';
@@ -41,6 +41,9 @@ export interface ReviewItemRowProps {
   answering?: boolean;
   /** Corrects the item in words ("it's soy chicken"): it is estimated again. No menu entry without it. */
   onCorrect?: (correction: string) => void;
+  /** Extras for this dish not yet on the meal ("Chilli paste"), one pill each; tapping adds it as its own item. */
+  addOns?: readonly { id: string; name: string }[];
+  onAddOn?: (id: string) => void;
 }
 
 /**
@@ -63,6 +66,8 @@ export function ReviewItemRow({
   onSkip,
   answering = false,
   onCorrect,
+  addOns = [],
+  onAddOn,
 }: ReviewItemRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -206,6 +211,17 @@ export function ReviewItemRow({
             selectedIndex={item.selectedVariant ?? -1}
             onSelect={(i) => onSelectVariant?.(i)}
           />
+        </div>
+      ) : null}
+
+      {addOns.length > 0 && onAddOn ? (
+        <div role="group" aria-label={`Add to ${item.name}`} className={styles.addOns}>
+          {addOns.map((a) => (
+            <button key={a.id} type="button" className={styles.addOn} onClick={() => onAddOn(a.id)}>
+              <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+              {a.name}
+            </button>
+          ))}
         </div>
       ) : null}
     </Card>

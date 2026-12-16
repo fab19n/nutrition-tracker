@@ -201,4 +201,18 @@ describe('ReviewItemRow', () => {
       expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument();
     });
   });
+
+  it('offers add-on pills and reports the one tapped', async () => {
+    const onAddOn = vi.fn();
+    render(<ReviewItemRow item={makeItem()} kcalLabel="~120" addOns={[{ id: 'chilli-paste', name: 'Chilli paste' }]} onAddOn={onAddOn} />);
+    const group = screen.getByRole('group', { name: 'Add to Kuah campur' });
+    await userEvent.click(screen.getByRole('button', { name: 'Chilli paste' }));
+    expect(group).toBeInTheDocument();
+    expect(onAddOn).toHaveBeenCalledWith('chilli-paste');
+  });
+
+  it('shows no add-on row without add-ons', () => {
+    render(<ReviewItemRow item={makeItem()} kcalLabel="~120" onAddOn={vi.fn()} />);
+    expect(screen.queryByRole('group', { name: 'Add to Kuah campur' })).not.toBeInTheDocument();
+  });
 });
