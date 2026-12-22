@@ -68,6 +68,7 @@ export function isAcceptedContentType(raw: string | undefined): boolean {
 function summary(result: AnyEstimateOutput): string {
   if (!('kind' in result)) return `${result.items.length} items`;
   if (result.kind === 'ingredient') return `ingredient photo, ${result.foods.length} foods`;
+  if (result.kind === 'menu') return `menu photo, ${result.dishes.length} dishes`;
   return result.isCookedFood ? `pot photo, about ${result.cookedGrams.likely} g cooked` : 'pot photo, no cooked food';
 }
 

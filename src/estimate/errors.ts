@@ -24,15 +24,18 @@ export class EstimateUnavailableError extends Error {
   readonly status?: number;
   /** The server's Retry-After, for 'rateLimited'. */
   readonly retryAfterSeconds?: number;
+  /** What the server said was wrong with the request, for a 400. Never shown. */
+  readonly detail?: string;
 
   constructor(
     reason: EstimateUnavailableReason,
     message: string,
-    options: { cause?: unknown; status?: number; retryAfterSeconds?: number } = {},
+    options: { cause?: unknown; status?: number; retryAfterSeconds?: number; detail?: string } = {},
   ) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.reason = reason;
     if (options.status !== undefined) this.status = options.status;
     if (options.retryAfterSeconds !== undefined) this.retryAfterSeconds = options.retryAfterSeconds;
+    if (options.detail !== undefined) this.detail = options.detail;
   }
 }

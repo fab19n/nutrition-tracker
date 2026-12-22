@@ -77,3 +77,15 @@
   margin: 0;
   padding: 20px calc(var(--pad-card-x) + 4px) 0;
 }
+
+.menuEntry {
+  padding: 14px var(--pad-card-x) 0;
+}
+
+.menuHint {
+  margin: 0;
+  padding: 6px 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}

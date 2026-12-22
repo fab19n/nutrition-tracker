@@ -157,6 +157,7 @@ describe('dev estimate endpoint', () => {
     [{ kind: 'ingredient', already: [] }, { kind: 'ingredient', foods: [food, food], model: 'm', usage }, 'ingredient photo, 2 foods'],
     [{ kind: 'pot', ingredients: [] }, cooked, 'pot photo, about 1100 g cooked'],
     [{ kind: 'pot', ingredients: [] }, { ...cooked, isCookedFood: false }, 'pot photo, no cooked food'],
+    [{ kind: 'menu' }, { kind: 'menu', isMenu: true, dishes: [], more: false, model: 'm', usage }, 'menu photo, 0 dishes'],
   ];
 
   it.each(cases)('passes a cooking request on and logs what came back (%#)', async (fields, output, line) => {

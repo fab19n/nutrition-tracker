@@ -1,0 +1,81 @@
+/* S50 Photo of a menu. */
+.screen {
+  padding-bottom: 40px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px var(--pad-card-x) 0;
+}
+
+.block:focus {
+  outline: none;
+}
+
+.status {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap-stack);
+}
+
+.file {
+  display: none;
+}
+
+.summary {
+  padding: 16px calc(var(--pad-card-x) + 4px) 0;
+}
+
+.verdict {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.note {
+  margin: 0;
+  padding-top: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.listTitle {
+  margin: 0;
+  padding: 18px calc(var(--pad-card-x) + 4px) 8px;
+}
+
+.order {
+  margin: -4px 0 0;
+  padding: 0 calc(var(--pad-card-x) + 4px) 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.list {
+  margin: 0 var(--pad-card-x);
+  padding: 2px var(--pad-card-x);
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.footnote {
+  margin: 0;
+  padding: 14px var(--pad-text-x) 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+  text-align: center;
+}

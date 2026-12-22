@@ -1,6 +1,6 @@
 /**
  * Cook a meal's two photo reads (design/cook-a-meal-spec.md §4), beside the meal estimate in
- * ./core.ts, and the dispatch between all three by the request's `kind`:
+ * ./core.ts, and the dispatch between every kind by the request's `kind` (menus are read in ./menu.ts):
  * - 'ingredient': which raw ingredients a photo shows, how much of each, and their values per 100 g.
  * - 'pot': how much cooked food is in the pot, and what a serving of that kind of dish weighs.
  *
@@ -13,12 +13,14 @@
 import * as z from 'zod/v4';
 import {
   askClaude,
+  choice,
   estimateMeal,
   EstimateError,
   imageBlock,
   mealInput,
-  readImage,
+  oneLine,
   readRequestParts,
+  requiredPhoto,
   type EstimateDeps,
   type EstimateInput,
   type EstimateOutput,
@@ -26,6 +28,7 @@ import {
   type Macros,
   type RequestParts,
 } from './core.ts';
+import { readMenuPhoto, type MenuInput, type MenuOutput } from './menu.ts';
 
 // ---------------------------------------------------------------------------
 // Types shared with the app (kept structural so this file has no app imports)
@@ -96,8 +99,8 @@ export interface PotOutput extends PotReading {
   usage: EstimateOutput['usage'];
 }
 
-export type AnyEstimateInput = EstimateInput | IngredientInput | PotInput;
-export type AnyEstimateOutput = EstimateOutput | IngredientOutput | PotOutput;
+export type AnyEstimateInput = EstimateInput | IngredientInput | PotInput | MenuInput;
+export type AnyEstimateOutput = EstimateOutput | IngredientOutput | PotOutput | MenuOutput;
 
 // ---------------------------------------------------------------------------
 // Structured output schemas
@@ -248,21 +251,6 @@ function isRecord(value: unknown): value is Json {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * Text as one trimmed line of at most `max` characters, or undefined when nothing is left. Line
- * breaks and control characters go, so a name can't pose as another line of the request. Cut by
- * code point, never half an emoji.
- */
-function oneLine(value: unknown, max: number): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const flat = value
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const clipped = Array.from(flat).slice(0, max).join('').trim();
-  return clipped || undefined;
-}
-
 function rowGrams(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_ROW_GRAMS ? value : undefined;
 }
@@ -298,11 +286,6 @@ function potRows(value: unknown): PotInput['ingredients'] {
   });
 }
 
-async function requiredPhoto({ photo }: RequestParts): Promise<ImageInput> {
-  if (!photo) throw new EstimateError('Send a photo.', 400, 'bad_request');
-  return readImage(photo, 'Photo');
-}
-
 async function ingredientInput(parts: RequestParts): Promise<IngredientInput> {
   const input: IngredientInput = { kind: 'ingredient', image: await requiredPhoto(parts), already: alreadyRows(parts.body.already) };
   const dishName = oneLine(parts.body.dishName, MAX_NAME);
@@ -320,7 +303,8 @@ async function potInput(parts: RequestParts): Promise<PotInput> {
 }
 
 /**
- * Reads a request of any kind: 'meal' (or none, which is what meals send), 'ingredient' or 'pot'.
+ * Reads a request of any kind: 'meal' (or none, which is what meals send), 'ingredient', 'pot' or
+ * 'menu'.
  * Any other kind is refused rather than estimated as a meal.
  */
 export async function readAnyRequest(req: Request): Promise<AnyEstimateInput> {
@@ -329,6 +313,8 @@ export async function readAnyRequest(req: Request): Promise<AnyEstimateInput> {
   if (kind === 'meal') return mealInput(parts);
   if (kind === 'ingredient') return ingredientInput(parts);
   if (kind === 'pot') return potInput(parts);
+  // Nothing but the photo is read: a menu needs no words, and no Place is asked for.
+  if (kind === 'menu') return { kind: 'menu', image: await requiredPhoto(parts) };
   throw new EstimateError('Unknown kind of estimate.', 400, 'bad_request');
 }
 
@@ -382,11 +368,6 @@ const MIN_SERVING_GRAMS = 10;
 const MAX_SERVING_GRAMS = 2000;
 const MAX_BASIS = 300;
 const MAX_NOT_IN_LIST = 8;
-
-function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  const wanted = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return allowed.find((option) => option.toLowerCase() === wanted) ?? fallback;
-}
 
 function isPositive(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -512,5 +493,6 @@ export async function readPotPhoto(input: PotInput, deps: CookDeps): Promise<Pot
 export function runEstimate(input: AnyEstimateInput, deps: EstimateDeps): Promise<AnyEstimateOutput> {
   if (input.kind === 'ingredient') return readIngredientPhoto(input, deps);
   if (input.kind === 'pot') return readPotPhoto(input, deps);
+  if (input.kind === 'menu') return readMenuPhoto(input, deps);
   return estimateMeal(input, deps);
 }

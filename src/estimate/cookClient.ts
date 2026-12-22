@@ -59,7 +59,8 @@ function potPayload({ dishName, ingredients, water }: PotPhotoRequest): Record<s
   };
 }
 
-function multipart(payload: Record<string, unknown>, photo: Blob, photoName: string): { body: BodyInit; headers: Record<string, string> } {
+/** A photo and its request, as the endpoint reads them. */
+export function multipart(payload: Record<string, unknown>, photo: Blob, photoName: string): { body: BodyInit; headers: Record<string, string> } {
   const form = new FormData();
   form.append('request', JSON.stringify(payload));
   form.append('photo', photo, photoName);
@@ -98,7 +99,7 @@ function badResponse(message: string): EstimateUnavailableError {
 }
 
 /** The answer to a request of this kind. Anything else is what an older function would send back. */
-function answerOfKind(body: unknown, kind: 'ingredient' | 'pot'): Json {
+export function answerOfKind(body: unknown, kind: 'ingredient' | 'pot' | 'menu'): Json {
   if (!isRecord(body)) throw badResponse('The estimate response is not an object.');
   if (body.kind !== kind) {
     throw new EstimateUnavailableError('outdatedServer', `The estimate endpoint didn't answer as "${kind}": it needs deploying again.`);

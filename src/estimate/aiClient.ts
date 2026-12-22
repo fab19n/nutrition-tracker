@@ -198,13 +198,26 @@ function retryAfterSeconds(response: Response): number | undefined {
   return Number.isSafeInteger(seconds) ? seconds : undefined;
 }
 
-function httpError(response: Response): EstimateUnavailableError {
+/** The `error` text of a refused request, when there is one to read. */
+async function refusalDetail(response: Response): Promise<string | undefined> {
+  if (response.status !== 400) return undefined;
+  try {
+    const body = (await response.json()) as { error?: unknown } | null;
+    return typeof body?.error === 'string' ? body.error : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function httpError(response: Response): Promise<EstimateUnavailableError> {
   const { status } = response;
   const reason = httpReason(status);
   const wait = reason === 'rateLimited' ? retryAfterSeconds(response) : undefined;
+  const detail = await refusalDetail(response);
   return new EstimateUnavailableError(reason, `The estimate endpoint answered ${status}.`, {
     status,
     ...(wait === undefined ? {} : { retryAfterSeconds: wait }),
+    ...(detail === undefined ? {} : { detail }),
   });
 }
 
@@ -251,7 +264,7 @@ export async function callEstimateEndpoint<T>(opts: AiClientConfig & EstimateOpt
     const { body, headers: bodyHeaders } = call.request();
     const headers = { ...bodyHeaders, ...credentials };
     const response = await fetchImpl(url, { method: 'POST', headers, body, signal: controller.signal });
-    if (!response.ok) throw httpError(response);
+    if (!response.ok) throw await httpError(response);
     const json: unknown = await response.json();
     return call.read(json);
   } catch (error) {

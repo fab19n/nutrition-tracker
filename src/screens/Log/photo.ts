@@ -46,13 +46,25 @@ export async function compressPhoto(file: Blob): Promise<CompressedPhoto> {
 /** Label print is small, so a label photo keeps more pixels than a meal photo; it gets no thumbnail. */
 export const LABEL_MAX_SIDE = 1600;
 
+/** A menu is a page of small print: about as many pixels as the model looks at (it scales down beyond that). */
+export const MENU_MAX_SIDE = 2000;
+
 /** A nutrition label photo, shrunk for the estimate only (it's never kept). */
-export async function compressLabel(file: Blob): Promise<Blob> {
+export function compressLabel(file: Blob): Promise<Blob> {
+  return compressPrint(file, LABEL_MAX_SIDE);
+}
+
+/** A menu photo, shrunk for reading only (it's never kept). */
+export function compressMenu(file: Blob): Promise<Blob> {
+  return compressPrint(file, MENU_MAX_SIDE);
+}
+
+async function compressPrint(file: Blob, maxSide: number): Promise<Blob> {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return file;
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     try {
-      return (await toJpeg(bitmap, LABEL_MAX_SIDE, PHOTO_QUALITY)) ?? file;
+      return (await toJpeg(bitmap, maxSide, PHOTO_QUALITY)) ?? file;
     } finally {
       bitmap.close();
     }

@@ -109,6 +109,8 @@ export interface LogNavState {
   timeFromSlot?: boolean;
   /** Back from Review: the plate builder picks its plate up from the review draft, Meal ideas its comparison. */
   restore?: boolean;
+  /** Back on Meal ideas from the menu screen: the ideas still weren't the question. */
+  fromMenu?: boolean;
 }
 
 export function isLogNavState(value: unknown): value is LogNavState {

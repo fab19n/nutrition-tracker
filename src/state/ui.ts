@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { Finished, Id, Instant, LogMethod, MealItem, MealSlot } from '@/domain/types';
+import type { Finished, Id, Instant, LogicalDay, LogMethod, MealItem, MealSlot } from '@/domain/types';
+import type { MenuRead } from '@/estimate/menuTypes';
 
 /**
  * UI-only state: the toast, the review draft shared by every logging flow (S11), and the log
@@ -76,6 +77,12 @@ export interface Comparison {
   cut: boolean;
 }
 
+/** A menu that was read, and the day it was for. */
+export interface KeptMenu {
+  day: LogicalDay;
+  read: MenuRead;
+}
+
 export interface UiState {
   toast: Toast | null;
   /** Shows a toast (replacing any current one) and returns its id. */
@@ -104,6 +111,10 @@ export interface UiState {
   /** The comparison a meal was logged from, kept so Back from Review shows it again. */
   comparison: Comparison | null;
   setComparison: (comparison: Comparison | null) => void;
+
+  /** The last menu read, kept for the day so leaving the screen doesn't cost another read. */
+  menu: KeptMenu | null;
+  setMenu: (menu: KeptMenu | null) => void;
 }
 
 /** What the Log sheet picks back up after Cancel on S10. */
@@ -111,9 +122,9 @@ export type LogResume = Pick<ReviewMeta, 'placeId' | 'placeName' | 'eatenAt' | '
 
 let lastToastId = 0;
 
-type UiData = Pick<UiState, 'toast' | 'reviewDraft' | 'logText' | 'logResume' | 'comparison'>;
+type UiData = Pick<UiState, 'toast' | 'reviewDraft' | 'logText' | 'logResume' | 'comparison' | 'menu'>;
 
-const INITIAL: UiData = { toast: null, reviewDraft: null, logText: '', logResume: null, comparison: null };
+const INITIAL: UiData = { toast: null, reviewDraft: null, logText: '', logResume: null, comparison: null, menu: null };
 
 export const useUiStore = create<UiState>()((set) => ({
   ...INITIAL,
@@ -151,6 +162,7 @@ export const useUiStore = create<UiState>()((set) => ({
   setLogText: (text) => set({ logText: text }),
   setLogResume: (resume) => set({ logResume: resume }),
   setComparison: (comparison) => set({ comparison }),
+  setMenu: (menu) => set({ menu }),
 }));
 
 /** Back to the initial state (tests, "delete everything"). */

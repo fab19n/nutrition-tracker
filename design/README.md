@@ -182,6 +182,9 @@ Pill 11px/600: Complete (accent-soft / accent-text), In progress (accent-soft / 
 ### C62 CompareCard
 `--card`, radius 24px, padding 14px 16px. Name as typed 16px/700 left, C40's fit badge right (none without a budget). What it was read as, macros and any note 13px `--muted`. "~430 kcal" 15px bold · "likely 340–520" 13px. Footer: "After this: 140 kcal left today" 13px left, **Log this** pill right. While estimating: "Estimating…"; when it can't be: the reason, no numbers.
 
+### C64 MenuDishRow
+A row in one `--card` list (radius 20px, padding 2px 16px), 12px above and below, `--line` between rows. Name as printed 15px/700 left, C40's fit badge right (none without a budget). "~380 kcal" 15px bold · "likely 270–490" 13px (no range when the menu prints the calories). "RM 18.00 · 34g protein" 13px `--muted`; a plate for the table reads "RM 28.00 to share · 22g protein · for one person's share, without rice". **Log this** pill right.
+
 ### C63 GoalDateCard
 `--card`, radius 20px, padding 14px 16px. Title 13px/700 ("Towards 75.0 kg"). Lines 14px: "3.0 kg to go" · "At your pace now: roughly mid-Dec 2026 to late Feb 2027" · "At your plan's pace: around late Nov 2026". Note 12px `--muted`. Small secondary button ("Change goal weight"). Without a goal weight: "When could you get there?", one line and **Add a goal weight**.
 
@@ -258,6 +261,9 @@ Step 3: "Pick one thing to try next week" 22px/700; three option rows with radio
 
 ### S36 Meal ideas
 Back + "Meal ideas" → context line 15px: "**570 kcal** and ~68g protein left · window closes 10:40pm" → "Deciding between meals?" (C16 box with **Compare**, hint "Put “or” between meals"; then the verdict 16px/600 and one C62 CompareCard per meal) → "Ideas for you" → 3 SuggestionCards (Your usual: Ayam bakar, half rice, ulam ~540 / 38g / Medan selera nearby · Lighter swap: Mee sup ayam instead of mee goreng ~430 / 26g / Nasi kandar near home · Something different: 3-egg omelette, sayur, small rice ~510 / 27g / Home) → Surprise me. "Fits" when kcal ≤ left, else "Tight fit". Log this → S11 pre-filled. Also opened from the Log sheet (S09), beside Cook a meal. A Place within 1 km reads "Medan selera · near you".
+
+### S50 Photo of a menu
+Back + "Photo of a menu" → context line ("**570 kcal** and ~68g protein left") → one line of help + **Take photo** / **Gallery** side by side. While reading: "Reading the menu… A full page can take up to a minute.", skeleton rows, Cancel. Then the verdict 16px/600 ("5 of 12 dishes fit in what's left today."), "Dishes" and "Sides and drinks" lists of C64 rows, each with how it's ordered 13px under its heading, and a footnote on estimates. Failed: the reason, **Try again** when the same photo may work, and any earlier menu stays below. Log this → S11 with the dish and its price; Back returns to the list. Opened from S36 by **Photo of a menu**, under the comparison.
 
 ### S48 More
 Title → active GoalCard (`--card` radius 24: "Active goal · week 3", "Cut · 1,800 a day", "−0.5 kg a week · protein 110g · min 1,400", "Active" badge; saved goals as `--card2` chips "Festive maintain · Saved", "Lean bulk · Draft") → rows: Goals · Places · Usuals · Pots · Weight · Activity · Settings (label 16px/600, sub 12px `--muted`, chevron) → disclaimer 12px `--muted` centred.

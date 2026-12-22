@@ -80,7 +80,8 @@ function parseVariant(value: unknown): Variant | undefined {
   return grams === undefined ? { id, label, macros } : { id, label, grams, macros };
 }
 
-function parseItem(value: unknown, newId: () => string): MealItem | undefined {
+/** One item, checked field by field; undefined without a name and calories. */
+export function parseItem(value: unknown, newId: () => string): MealItem | undefined {
   if (!isRecord(value)) return undefined;
   const name = text(value.name);
   const unitMacros = parseMacros(value.unitMacros);

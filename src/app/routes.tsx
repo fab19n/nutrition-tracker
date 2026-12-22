@@ -33,6 +33,7 @@ const EstimatingScreen = lazy(() => import('@/screens/Log/EstimatingScreen'));
 const ReviewScreen = lazy(() => import('@/screens/Log/ReviewScreen'));
 const PlateScreen = lazy(() => import('@/screens/Log/PlateScreen'));
 const IdeasScreen = lazy(() => import('@/screens/Ideas/IdeasScreen'));
+const MenuScreen = lazy(() => import('@/screens/Ideas/MenuScreen'));
 const SetupFlow = lazy(() => import('@/screens/Setup/SetupFlow'));
 const PlacesScreen = lazy(() => import('@/screens/Places/PlacesScreen'));
 const PlaceDetailScreen = lazy(() => import('@/screens/Places/PlaceDetailScreen'));
@@ -100,6 +101,7 @@ export const routes: RouteObject[] = [
       // '/cook/new' is a cook id to the screen: it makes a cook and moves on to its address.
       { path: '/cook/:cookId', element: page(CookScreen), handle: { ...tab(false), ownOfflineNotice: true } satisfies RouteHandle },
       { path: '/ideas', element: page(IdeasScreen), handle: tab(false) },
+      { path: '/ideas/menu', element: page(MenuScreen), handle: tab(false) },
       { path: '/setup/*', element: page(SetupFlow), handle: tab(false) },
       // Unknown paths go to Today (or to setup, via the shell, before the first run).
       { path: '*', element: <Navigate to={PATHS.today} replace />, handle: tab(false) },

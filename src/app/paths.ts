@@ -53,6 +53,8 @@ export const PATHS = {
   review: '/log/review',
   plate: '/log/plate',
   ideas: '/ideas',
+  /** S50 Photo of a menu. */
+  menu: '/ideas/menu',
   setup: '/setup',
   dev: '/dev',
 } as const;

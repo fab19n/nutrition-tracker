@@ -681,3 +681,33 @@ export async function mealInput({ body, photo, label }: RequestParts): Promise<E
   if (label) input.labelImage = await readImage(label, 'Label photo');
   return input;
 }
+
+/** The photo a request of this kind can't do without. */
+export async function requiredPhoto({ photo }: RequestParts): Promise<ImageInput> {
+  if (!photo) throw new EstimateError('Send a photo.', 400, 'bad_request');
+  return readImage(photo, 'Photo');
+}
+
+// ---------------------------------------------------------------------------
+// Cleaning up what a person typed or the model returned (./cook.ts, ./menu.ts)
+// ---------------------------------------------------------------------------
+
+/**
+ * Text as one trimmed line of at most `max` characters, or undefined when nothing is left. Line
+ * breaks and control characters go, so a name can't pose as another line of the request. Cut by
+ * code point, never half an emoji.
+ */
+export function oneLine(value: unknown, max: number): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const flat = value
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const clipped = Array.from(flat).slice(0, max).join('').trim();
+  return clipped || undefined;
+}
+
+export function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  const wanted = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return allowed.find((option) => option.toLowerCase() === wanted) ?? fallback;
+}

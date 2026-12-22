@@ -5,6 +5,7 @@ import { InsightCard } from '@/components/InsightCard/InsightCard';
 import { RecurringList } from '@/components/RecurringRow/RecurringRow';
 import { GoalDateCard } from '@/components/GoalDateCard/GoalDateCard';
 import { CompareCard, type CompareCardProps } from '@/components/CompareCard/CompareCard';
+import { MenuDishRow } from '@/components/MenuDishRow/MenuDishRow';
 import { SuggestionCard, SurpriseCard } from '@/components/SuggestionCard/SuggestionCard';
 import { TargetSuggestionCard, type TargetSuggestionCardProps } from '@/components/TargetSuggestionCard/TargetSuggestionCard';
 
@@ -198,6 +199,13 @@ function CompareStates() {
       </State>
       <State label="C63 GoalDateCard / No goal weight">
         <GoalDateCard title="When could you get there?" lines={["Add a goal weight to see roughly when you'd reach it."]} actionLabel="Add a goal weight" onAction={noop} />
+      </State>
+      <State label="C64 MenuDishRow / Fits, tight fit, no budget">
+        <ul style={{ margin: 0, padding: 0 }}>
+          <MenuDishRow name="Grilled chicken salad" kcalLabel="~380 kcal" rangeLabel="likely 270–490" detail="RM 18.00 · 34g protein" fit="fits" onLog={noop} />
+          <MenuDishRow name="Sweet and sour pork" kcalLabel="~620 kcal" rangeLabel="likely 430–810" detail="RM 28.00 to share · 22g protein · for one person's share, without rice" fit="tightFit" onLog={noop} />
+          <MenuDishRow name="Chicken burger" kcalLabel="~540 kcal" detail="RM 14.90 · 28g protein · calories from the menu" onLog={noop} />
+        </ul>
       </State>
     </Group>
   );
