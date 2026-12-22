@@ -179,6 +179,9 @@ Pill 11px/600: Complete (accent-soft / accent-text), In progress (accent-soft / 
 ### C40 SuggestionCard
 `--card`, radius 24px, padding 14px 16px. Header: role 12px/700 `--muted` uppercase ("YOUR USUAL" / "LIGHTER SWAP" / "SOMETHING DIFFERENT") left, fit badge right (11px/700 pill: "Fits" accent-soft, "Tight fit" amber-soft). Name 19px/700. Reason 13px `--muted`. Footer: "~540 kcal · 38g protein · Medan selera nearby" 14px with the kcal bold; **Log this** `--accent` pill 13px/700, padding 9px 14px. "Surprise me": dashed card, 15px/600 `--muted`, centred.
 
+### C62 CompareCard
+`--card`, radius 24px, padding 14px 16px. Name as typed 16px/700 left, C40's fit badge right (none without a budget). What it was read as, macros and any note 13px `--muted`. "~430 kcal" 15px bold · "likely 340–520" 13px. Footer: "After this: 140 kcal left today" 13px left, **Log this** pill right. While estimating: "Estimating…"; when it can't be: the reason, no numbers.
+
 ### C41 InsightCard
 `--card`, radius 20px, padding 14px 16px. Headline 16px/700, evidence 13px `--muted` with a `--accent-text` 600 link ("See 11 drinks"). "Try:" box `--accent-soft` / `--accent-text`, radius 12px, padding 8px 10px, 13px. Footer: meta 11px `--muted` ("Early read · based on 9 days") left; "Useful" `--card2` pill + "Not for me" text button right.
 
@@ -251,7 +254,7 @@ Step 2: the three InsightCards (no footer). Button "Next · pick one thing".
 Step 3: "Pick one thing to try next week" 22px/700; three option rows with radio (Kurang manis for drinks / Half rice at nasi kandar / Keep eating days under 12 hours, each with a sub-line); button "Got it, put it on Today" (40% opacity until a pick). Done → Today shows WeeklyFocusCard, toast.
 
 ### S36 Meal ideas
-Back + "Meal ideas" → context line 15px: "**570 kcal** and ~68g protein left · window closes 10:40pm" → 3 SuggestionCards (Your usual: Ayam bakar, half rice, ulam ~540 / 38g / Medan selera nearby · Lighter swap: Mee sup ayam instead of mee goreng ~430 / 26g / Nasi kandar near home · Something different: 3-egg omelette, sayur, small rice ~510 / 27g / Home) → Surprise me. "Fits" when kcal ≤ left, else "Tight fit". Log this → S11 pre-filled.
+Back + "Meal ideas" → context line 15px: "**570 kcal** and ~68g protein left · window closes 10:40pm" → "Deciding between meals?" (C16 box with **Compare**, hint "Put “or” between meals"; then the verdict 16px/600 and one C62 CompareCard per meal) → "Ideas for you" → 3 SuggestionCards (Your usual: Ayam bakar, half rice, ulam ~540 / 38g / Medan selera nearby · Lighter swap: Mee sup ayam instead of mee goreng ~430 / 26g / Nasi kandar near home · Something different: 3-egg omelette, sayur, small rice ~510 / 27g / Home) → Surprise me. "Fits" when kcal ≤ left, else "Tight fit". Log this → S11 pre-filled. Also opened from the Log sheet (S09), beside Cook a meal. A Place within 1 km reads "Medan selera · near you".
 
 ### S48 More
 Title → active GoalCard (`--card` radius 24: "Active goal · week 3", "Cut · 1,800 a day", "−0.5 kg a week · protein 110g · min 1,400", "Active" badge; saved goals as `--card2` chips "Festive maintain · Saved", "Lean bulk · Draft") → rows: Goals · Places · Usuals · Pots · Weight · Activity · Settings (label 16px/600, sub 12px `--muted`, chevron) → disclaimer 12px `--muted` centred.

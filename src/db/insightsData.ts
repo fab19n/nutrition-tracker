@@ -440,24 +440,36 @@ export async function getWeeklyReview(db: KiraMakanDb, weekStart: LogicalDay, op
 // Meal ideas (S36)
 // ---------------------------------------------------------------------------
 
-export interface MealIdeasView {
+/** What a meal has to fit into now: today's calories and protein left, and the eating window. */
+export interface MealRoom {
   today: LogicalDay;
   slot: MealSlot;
   /** null when there's no budget today (Pause). */
   leftTodayKcal: number | null;
+  /** Saved this week from finished days (0 without a budget). */
+  savedKcal: number;
+  eatenTodayKcal: number;
   proteinLeftG: number | null;
   windowClosesAt?: Instant;
   windowClosed: boolean;
   mode: IdeasMode;
+  tz: string;
+}
+
+export interface MealIdeasView extends MealRoom {
   hasHistory: boolean;
   cards: MealSuggestion[];
   pool: MealSuggestion[];
   /** Ideas already logged today (normalised names), shown as "Logged". */
   loggedNames: string[];
-  tz: string;
 }
 
-export async function getMealIdeas(db: KiraMakanDb, opts: ReadOptions = {}): Promise<MealIdeasView | undefined> {
+export interface MealIdeasOptions extends ReadOptions {
+  /** Saved Places you're near now. */
+  nearbyPlaceIds?: Id[];
+}
+
+export async function getMealIdeas(db: KiraMakanDb, opts: MealIdeasOptions = {}): Promise<MealIdeasView | undefined> {
   const settings = await loadSettings(db);
   const profile = settings.profile;
   const at = opts.now ?? clockNow();
@@ -492,13 +504,14 @@ export async function getMealIdeas(db: KiraMakanDb, opts: ReadOptions = {}): Pro
     places,
     events,
     weights,
-    // CONTRACT: nearby Places come from location once Log asks for it; none until then.
-    nearbyPlaceIds: [],
+    nearbyPlaceIds: opts.nearbyPlaceIds ?? [],
   });
   const view: MealIdeasView = {
     today,
     slot,
     leftTodayKcal,
+    savedKcal: paused ? 0 : (budgetView?.budget.savedKcal ?? 0),
+    eatenTodayKcal: summary.kcal,
     proteinLeftG,
     windowClosed: closesAt !== undefined && Date.parse(closesAt) < at.getTime(),
     mode: result.mode,
@@ -549,12 +562,18 @@ export function useWeeklyReview(weekStart: LogicalDay): WeeklyReviewView | undef
   return useLiveQuery(() => getWeeklyReview(appDb, weekStart, { today, now }), [weekStart, today, hour]);
 }
 
-/** Meal ideas for now: re-read every minute, since the slot and the window move with the clock. */
-export function useMealIdeas(): MealIdeasView | undefined {
+/**
+ * Meal ideas for now: re-read every minute, since the slot and the window move with the clock.
+ * `nearbyPlaceIds` is undefined while the position is still being looked up, and so are the ideas.
+ */
+export function useMealIdeas(nearbyPlaceIds: Id[] | undefined): MealIdeasView | undefined {
   const today = useToday();
   const now = useNow();
   const minute = now.getTime();
-  return useLiveQuery(() => getMealIdeas(appDb, { today, now }), [today, minute]);
+  return useLiveQuery(
+    () => (nearbyPlaceIds ? getMealIdeas(appDb, { today, now, nearbyPlaceIds }) : undefined),
+    [today, minute, nearbyPlaceIds?.join('|')],
+  );
 }
 
 // ---------------------------------------------------------------------------

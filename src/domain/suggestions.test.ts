@@ -55,6 +55,22 @@ describe('suggestMeals on the demo Friday', () => {
     expect(swap.items.map((i) => i.catalogueId)).toEqual(['rice-nasi-kandar', 'ayam-tandoori', 'kuah-campur']);
   });
 
+  it("lifts a dish from a Place you're near, and marks it unless that's home", () => {
+    const pick = result.pool.find((s) => s.placeId === world.places.find((p) => p.name === 'Nasi kandar near home')?.id)!;
+    const near = suggestMeals(demoInput({ nearbyPlaceIds: [pick.placeId!] })).pool.find((s) => s.key === pick.key)!;
+    expect(near.score).toBeGreaterThan(pick.score);
+    expect(near.nearby).toBe(true);
+    expect(pick.nearby).toBeUndefined();
+    const homes = world.places.filter((p) => p.type === 'home').map((p) => p.id);
+    expect(suggestMeals(demoInput({ nearbyPlaceIds: homes })).pool.some((s) => s.nearby)).toBe(false);
+  });
+
+  it("only says an idea fits what's left when it does", () => {
+    const little = suggestMeals(demoInput({ history: [], usuals: [], leftTodayKcal: 200 }));
+    expect(little.pool.some((s) => s.fit === 'tightFit')).toBe(true);
+    for (const s of [...little.cards, ...little.pool]) if (/fits what's left/.test(s.reason)) expect(s.fit).toBe('fits');
+  });
+
   it('never offers a drink on its own as a dinner idea', () => {
     const drinkOnly = [...result.cards, ...result.pool].filter((c) => c.items.every((i) => i.catalogueId === 'teh-o-ais'));
     expect(drinkOnly).toHaveLength(0);

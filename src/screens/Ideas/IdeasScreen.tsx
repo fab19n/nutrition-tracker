@@ -12,8 +12,12 @@ import { recordSuggestionEvent, setSuggestionEventOutcome, useMealIdeas, type Me
 import { fmtApprox, fmtGrams, fmtInt, fmtTime } from '@/domain/format';
 import { surprisePick, type MealSuggestion } from '@/domain/suggestions';
 import type { Id } from '@/domain/types';
-import { useUiStore, type ReviewMeta } from '@/state/ui';
+import { isLogNavState } from '@/screens/Log/drafts';
+import { useUiStore, type ComparedMeal, type ReviewMeta } from '@/state/ui';
+import { CompareSection } from './CompareSection';
 import styles from './IdeasScreen.module.css';
+import { useComparison } from './useComparison';
+import { useNearbyPlaceIds } from './useNearbyPlaceIds';
 
 function newItemId(): string {
   return globalThis.crypto.randomUUID();
@@ -65,11 +69,14 @@ function ContextLine({ ideas }: { ideas: MealIdeasView }) {
 
 /**
  * Records which picks were shown, taken or left (plan §12 "Learning"): each card once per
- * visit; whatever wasn't taken is marked ignored when you leave.
+ * visit; whatever wasn't taken is marked ignored when you leave, unless you came to `compare`:
+ * then the cards were never the question, and shouldn't rank lower for it.
  */
-function useSuggestionEvents(cards: readonly MealSuggestion[]) {
+function useSuggestionEvents(cards: readonly MealSuggestion[], comparing: boolean) {
   const shown = useRef(new Map<string, Promise<Id>>());
   const taken = useRef(new Set<string>());
+  const compared = useRef(false);
+  if (comparing) compared.current = true;
   const keys = cards.map((c) => `${c.role}:${c.key}`).join('|');
 
   useEffect(() => {
@@ -84,6 +91,7 @@ function useSuggestionEvents(cards: readonly MealSuggestion[]) {
     const seen = shown.current;
     const took = taken.current;
     return () => {
+      if (compared.current) return;
       for (const [key, id] of seen) {
         if (took.has(key)) continue;
         void id.then((eventId) => setSuggestionEventOutcome(eventId, 'ignored')).catch(() => {});
@@ -102,14 +110,18 @@ function useSuggestionEvents(cards: readonly MealSuggestion[]) {
   return { record, take };
 }
 
-/** @design S36 Meal ideas — what's left, three picks with different jobs, Surprise me. */
+/** @design S36 Meal ideas — what's left, a comparison of your own options, three picks with different jobs, Surprise me. */
 export default function IdeasScreen() {
-  const ideas = useMealIdeas();
+  const ideas = useMealIdeas(useNearbyPlaceIds());
   const navigate = useNavigate();
   const location = useLocation();
   const setReviewDraft = useUiStore((s) => s.setReviewDraft);
+  const setKeptComparison = useUiStore((s) => s.setComparison);
   const [surprise, setSurprise] = useState<MealSuggestion | null>(null);
-  const events = useSuggestionEvents(ideas?.cards ?? []);
+  // Only Back from Review brings a comparison back; opening ideas afresh starts empty.
+  const [kept] = useState(() => (isLogNavState(location.state) && location.state.restore ? useUiStore.getState().comparison : null));
+  const { comparison, compare, retry, clear } = useComparison(kept);
+  const events = useSuggestionEvents(ideas?.cards ?? [], comparison !== null);
 
   const back = () => {
     if (location.key === 'default') navigate(PATHS.today);
@@ -140,6 +152,20 @@ export default function IdeasScreen() {
       meta,
       backTo: PATHS.ideas,
     });
+    openReview();
+  };
+  const logCompared = (meal: ComparedMeal) => {
+    setReviewDraft({
+      flow: 'idea',
+      title: 'Check your meal',
+      items: meal.items.map((item) => ({ ...item, unitMacros: { ...item.unitMacros } })),
+      meta: { method: 'text', text: meal.text, slot: ideas.slot },
+      backTo: PATHS.ideas,
+    });
+    openReview();
+  };
+  const openReview = () => {
+    setKeptComparison(comparison);
     // Review replaces Ideas, so after a save the phone's back button from Today doesn't reopen it.
     navigate(PATHS.review, { replace: true });
   };
@@ -157,6 +183,8 @@ export default function IdeasScreen() {
     <div className={styles.screen}>
       {header}
       <ContextLine ideas={ideas} />
+      <CompareSection room={ideas} comparison={comparison} onCompare={compare} onRetry={retry} onClear={clear} onLog={logCompared} />
+      <h2 className={`t-section ${styles.ideasTitle}`}>Ideas for you</h2>
       {cards.length === 0 ? (
         <div className={styles.cards}>
           <EmptyState headline="No ideas yet" body="Log a few meals and ideas will show here." />
@@ -171,7 +199,8 @@ export default function IdeasScreen() {
               reason={card.reason}
               kcalLabel={`${fmtApprox(card.kcal)} kcal`}
               proteinLabel={`${fmtGrams(card.proteinG)} protein`}
-              placeName={card.placeName}
+              placeName={card.nearby ? `${card.placeName} · near you` : card.placeName}
+              headingLevel="h3"
               fit={card.fit}
               logged={logged.has(normaliseName(card.name))}
               onLog={() => log(card)}

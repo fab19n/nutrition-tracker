@@ -54,16 +54,33 @@ export function geolocationAvailable(): boolean {
  * Never stored: only a new Place keeps its own spot. A denied permission is not asked again.
  */
 export function useCurrentPosition(enabled: boolean): LatLng | undefined {
-  const [position, setPosition] = useState<LatLng | undefined>(undefined);
+  return usePositionLookup(enabled).position;
+}
+
+export interface PositionLookup {
+  position?: LatLng;
+  /** The lookup has ended, with or without a position. Never true while it isn't enabled. */
+  done: boolean;
+}
+
+/** useCurrentPosition for a screen that waits for the answer: `done` also when there is none. */
+export function usePositionLookup(enabled: boolean): PositionLookup {
+  const [lookup, setLookup] = useState<PositionLookup>({ done: false });
   useEffect(() => {
-    if (!enabled || !geolocationAvailable()) return;
+    if (!enabled) return;
+    if (!geolocationAvailable()) {
+      setLookup({ done: true });
+      return;
+    }
     let cancelled = false;
     const ask = () =>
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          if (!cancelled) setPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          if (!cancelled) setLookup({ position: { lat: pos.coords.latitude, lng: pos.coords.longitude }, done: true });
         },
-        () => {},
+        () => {
+          if (!cancelled) setLookup({ done: true });
+        },
         { enableHighAccuracy: false, maximumAge: 60_000, timeout: 10_000 },
       );
     const permissions = navigator.permissions;
@@ -71,7 +88,9 @@ export function useCurrentPosition(enabled: boolean): LatLng | undefined {
       permissions
         .query({ name: 'geolocation' })
         .then((status) => {
-          if (!cancelled && status.state !== 'denied') ask();
+          if (cancelled) return;
+          if (status.state === 'denied') setLookup({ done: true });
+          else ask();
         })
         .catch(() => {
           if (!cancelled) ask();
@@ -83,7 +102,7 @@ export function useCurrentPosition(enabled: boolean): LatLng | undefined {
       cancelled = true;
     };
   }, [enabled]);
-  return position;
+  return lookup;
 }
 
 const PRIMER_KEY = 'kira-makan:location-primer-seen';

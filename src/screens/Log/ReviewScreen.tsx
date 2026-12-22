@@ -220,6 +220,7 @@ function Review({ draft }: { draft: ReviewDraft }) {
     }
     dropDraft.current = true;
     if (fromOrigin) goBack(navigate);
+    else if (flow === 'idea') navigate(draft.backTo ?? PATHS.ideas, { replace: true, state: { restore: true } satisfies LogNavState });
     else navigate(draft.backTo ?? PATHS.today, { replace: true });
   };
 
@@ -411,7 +412,7 @@ function Review({ draft }: { draft: ReviewDraft }) {
         />
       </div>
 
-      {meta.text && (flow === 'text' || flow === 'photo' || flow === 'edit') ? <p className={styles.quote}>“{meta.text}”</p> : null}
+      {meta.text && (flow === 'text' || flow === 'photo' || flow === 'edit' || flow === 'idea') ? <p className={styles.quote}>“{meta.text}”</p> : null}
 
       <div className={styles.items}>
         {items.length === 0 ? <p className={styles.empty}>Nothing on this meal yet. Add an item to save it.</p> : null}

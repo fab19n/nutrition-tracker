@@ -537,7 +537,7 @@ export default function SettingsScreen() {
           <SettingsGroup title="Privacy">
             <SettingsRow
               label="Location"
-              sub="Suggests the nearest Place when you log. Only each Place's own spot is saved."
+              sub="Suggests the nearest Place when you log, and meal ideas from Places near you. Only each Place's own spot is saved."
               toggle={{ checked: profile.useLocation, onChange: (useLocation) => void save({ useLocation }) }}
             />
           </SettingsGroup>

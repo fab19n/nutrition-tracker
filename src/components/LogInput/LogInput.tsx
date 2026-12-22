@@ -14,6 +14,11 @@ export interface LogInputProps {
   /** 12px footer hint: "Type it like a message", "Matches from your library · no AI yet". */
   hint: string;
   placeholder?: string;
+  /** The box's accessible name; defaults to "What did you eat?". */
+  label?: string;
+  /** The button's words, idle and while sending; default "Estimate" and "Estimating…". */
+  sendLabel?: string;
+  sendingLabel?: string;
   /** No connection: the hint gets an offline icon; Estimate still queues the text. */
   offline?: boolean;
   /** The estimate request is on its way: the button reads "Estimating…" and input is locked. */
@@ -33,6 +38,9 @@ export function LogInput({
   onCamera,
   hint,
   placeholder = LOG_PLACEHOLDER,
+  label = 'What did you eat?',
+  sendLabel = 'Estimate',
+  sendingLabel = 'Estimating…',
   offline,
   sending,
   autoFocus,
@@ -69,7 +77,7 @@ export function LogInput({
         rows={1}
         value={value}
         placeholder={placeholder}
-        aria-label="What did you eat?"
+        aria-label={label}
         aria-describedby={hintId}
         readOnly={sending}
         autoFocus={autoFocus}
@@ -97,7 +105,7 @@ export function LogInput({
             aria-busy={sending || undefined}
             onClick={submit}
           >
-            {sending ? 'Estimating…' : 'Estimate'}
+            {sending ? sendingLabel : sendLabel}
           </button>
         </div>
       </div>

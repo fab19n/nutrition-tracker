@@ -61,6 +61,7 @@ export function renderLogRoutes(initial: InitialEntry) {
           { path: '/cook/:cookId', element: <Stub name="Cook" /> },
           { path: PATHS.logPots, element: <Stub name="Make my plate" /> },
           { path: PATHS.settings, element: <Stub name="Settings" /> },
+          { path: PATHS.ideas, element: <Stub name="Ideas" /> },
         ],
       },
     ],

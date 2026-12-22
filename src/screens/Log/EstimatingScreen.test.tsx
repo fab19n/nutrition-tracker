@@ -11,7 +11,8 @@ import type { EstimateContext, EstimateRequest, EstimateResult } from '@/estimat
 import { resetUiState, useUiStore } from '@/state/ui';
 import { photoDraft, textDraft } from './drafts';
 import { PENDING_ESTIMATE_HINT, ROUGH_GUESS_HINT } from '@/components/ReviewItemRow/ReviewItemRow';
-import { SIGN_IN_HINT, SLOW_AFTER_MS, resetSignInHint } from './EstimatingScreen';
+import { SIGN_IN_HINT } from './estimateNotes';
+import { SLOW_AFTER_MS, resetSignInHint } from './EstimatingScreen';
 import { initialContext, timeSettings } from './mealTime';
 import { renderLogRoutes } from './testHarness';
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { Camera, ChefHat, CookingPot, Images, Repeat, Utensils } from 'lucide-react';
+import { Camera, ChefHat, CookingPot, Images, Lightbulb, Repeat, Utensils } from 'lucide-react';
 import { useSheet } from '@/app/navigation';
 import { PATHS } from '@/app/paths';
 import { LogInput } from '@/components/LogInput/LogInput';
@@ -48,7 +48,8 @@ export function cookButtonLabel(cooks: readonly { name: string }[]): string {
 
 /**
  * S09 Log sheet: Place · time · slot, the text box with instant library matches, the quick
- * ways in (Photo · Gallery · Plate · Usuals · Pot), Cook a meal and what you usually have at this Place.
+ * ways in (Photo · Gallery · Plate · Usuals · Pot), Cook a meal, Meal ideas and what you usually have
+ * at this Place.
  * Sheet content only; the shell wraps it in a BottomSheet.
  */
 export function LogSheetContent({ close }: { close: () => void }) {
@@ -184,7 +185,7 @@ export function LogSheetContent({ close }: { close: () => void }) {
           <PermissionPrimer
             kind="location"
             title="Pick the Place you're at?"
-            body="When Log opens, Kira Makan can pre-select a saved Place within about 150 m. It keeps each Place's own spot, never where you've been."
+            body="When Log opens, Kira Makan can pre-select a saved Place within about 150 m, and Meal ideas can favour Places near you. It keeps each Place's own spot, never where you've been."
             allowLabel="Allow location"
             onAllow={() => {
               markPrimerSeen();
@@ -257,17 +258,25 @@ export function LogSheetContent({ close }: { close: () => void }) {
           ]}
         />
       </div>
-      {/* Waits for the open cooks, so a quick tap never starts a new dish beside the one you meant. */}
-      <Button
-        variant="secondary"
-        size="md"
-        className={styles.cook}
-        icon={<ChefHat size={20} strokeWidth={2} />}
-        disabled={cooks === undefined}
-        onClick={openCooking}
-      >
-        <span className={styles.cookLabel}>{cookButtonLabel(cooks ?? [])}</span>
-      </Button>
+      <div className={styles.more}>
+        {/* Waits for the open cooks, so a quick tap never starts a new dish beside the one you meant. */}
+        <Button
+          variant="secondary"
+          size="md"
+          className={styles.cook}
+          icon={<ChefHat size={20} strokeWidth={2} />}
+          disabled={cooks === undefined}
+          onClick={openCooking}
+        >
+          <span className={styles.cookLabel}>{cookButtonLabel(cooks ?? [])}</span>
+        </Button>
+        {/* Ideas are for now, so a meal being logged for an earlier time doesn't offer them. */}
+        {presetAt ? null : (
+          <Button variant="secondary" size="md" className={styles.cook} icon={<Lightbulb size={20} strokeWidth={2} />} onClick={() => openManager(PATHS.ideas)}>
+            Meal ideas
+          </Button>
+        )}
+      </div>
       <input
         ref={fileRef}
         type="file"

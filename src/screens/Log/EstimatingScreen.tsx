@@ -14,6 +14,7 @@ import type { MealItem } from '@/domain/types';
 import { estimateMeal, needsAi } from '@/estimate/service';
 import type { AiSkipReason, EstimateRequest, EstimateResult } from '@/estimate/types';
 import { useUiStore, type LogResume, type ReviewDraft } from '@/state/ui';
+import { FAIL_NOTE, SIGN_IN_HINT } from './estimateNotes';
 import { useBlobUrl, usePhotoUrl } from './hooks';
 import { ItemSearchSheet } from './ItemSearchSheet';
 import { manualItem } from './library';
@@ -22,9 +23,7 @@ import styles from './EstimatingScreen.module.css';
 /** "Still working…" after this long (README › Loading). */
 export const SLOW_AFTER_MS = 6000;
 
-/** Shown on Review when a meal needed the AI but nobody is signed in (once per app session). */
-export const SIGN_IN_HINT = 'Sign in under Settings to use AI estimates.';
-
+/** The sign-in hint shows on Review once per app session. */
 let signInHintShown = false;
 
 /** Tests: lets the sign-in hint show again. */
@@ -67,16 +66,6 @@ function photoCallFailed(req: EstimateRequest, result: EstimateResult): boolean 
 function photoNeedsSignIn(req: EstimateRequest, result: EstimateResult): boolean {
   return Boolean(req.photo || req.label) && result.aiSkipped === 'notSignedIn';
 }
-
-/** Why a photo's call failed, in a few words, so "Try again" isn't a mystery. */
-const FAIL_NOTE: Partial<Record<AiSkipReason, string>> = {
-  timeout: 'The estimate took too long to come back.',
-  network: "Couldn't reach the estimator.",
-  http: 'The estimator had a problem.',
-  badResponse: "The estimator's answer couldn't be read.",
-  rateLimited: "You've reached the hourly limit for AI estimates. It works again a little later.",
-  outdatedServer: 'The estimator needs updating before it can read this.',
-};
 
 function showSignInHint(): void {
   if (signInHintShown) return;

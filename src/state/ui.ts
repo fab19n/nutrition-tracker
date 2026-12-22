@@ -56,6 +56,26 @@ export interface ReviewDraft {
   openedItems?: MealItem[];
 }
 
+/** One meal of a comparison on Meal ideas. */
+export interface ComparedMeal {
+  id: Id;
+  /** As typed. */
+  text: string;
+  status: 'estimating' | 'ready' | 'unknown';
+  /** Empty unless ready. */
+  items: MealItem[];
+  /** Why an unknown one has no numbers. */
+  note?: string;
+  /** Asking again can't help (AI estimates are off). */
+  final?: boolean;
+}
+
+export interface Comparison {
+  meals: ComparedMeal[];
+  /** More meals were typed than are compared. */
+  cut: boolean;
+}
+
 export interface UiState {
   toast: Toast | null;
   /** Shows a toast (replacing any current one) and returns its id. */
@@ -80,6 +100,10 @@ export interface UiState {
    */
   logResume: LogResume | null;
   setLogResume: (resume: LogResume | null) => void;
+
+  /** The comparison a meal was logged from, kept so Back from Review shows it again. */
+  comparison: Comparison | null;
+  setComparison: (comparison: Comparison | null) => void;
 }
 
 /** What the Log sheet picks back up after Cancel on S10. */
@@ -87,9 +111,9 @@ export type LogResume = Pick<ReviewMeta, 'placeId' | 'placeName' | 'eatenAt' | '
 
 let lastToastId = 0;
 
-type UiData = Pick<UiState, 'toast' | 'reviewDraft' | 'logText' | 'logResume'>;
+type UiData = Pick<UiState, 'toast' | 'reviewDraft' | 'logText' | 'logResume' | 'comparison'>;
 
-const INITIAL: UiData = { toast: null, reviewDraft: null, logText: '', logResume: null };
+const INITIAL: UiData = { toast: null, reviewDraft: null, logText: '', logResume: null, comparison: null };
 
 export const useUiStore = create<UiState>()((set) => ({
   ...INITIAL,
@@ -126,6 +150,7 @@ export const useUiStore = create<UiState>()((set) => ({
 
   setLogText: (text) => set({ logText: text }),
   setLogResume: (resume) => set({ logResume: resume }),
+  setComparison: (comparison) => set({ comparison }),
 }));
 
 /** Back to the initial state (tests, "delete everything"). */

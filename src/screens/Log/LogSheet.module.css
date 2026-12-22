@@ -24,13 +24,22 @@
   display: none;
 }
 
+/* Side by side; a long cook name takes a row of its own. */
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-stack);
+  margin-top: var(--gap-stack);
+}
+
 /* "Cook a meal" / "Continue cooking · Chicken curry": a long dish name wraps instead of widening the sheet.
    Two classes: outweighs Button's fixed height and nowrap. */
 .body .cook {
-  flex: none;
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 100%;
   height: auto;
   min-height: 52px;
-  margin-top: var(--gap-stack);
   padding-top: 8px;
   padding-bottom: 8px;
   white-space: normal;

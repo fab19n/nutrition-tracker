@@ -3,6 +3,7 @@ import { DishCheckRow } from '@/components/DishCheckRow/DishCheckRow';
 import { EvidenceList, type EvidenceItem } from '@/components/EvidenceList/EvidenceList';
 import { InsightCard } from '@/components/InsightCard/InsightCard';
 import { RecurringList } from '@/components/RecurringRow/RecurringRow';
+import { CompareCard, type CompareCardProps } from '@/components/CompareCard/CompareCard';
 import { SuggestionCard, SurpriseCard } from '@/components/SuggestionCard/SuggestionCard';
 import { TargetSuggestionCard, type TargetSuggestionCardProps } from '@/components/TargetSuggestionCard/TargetSuggestionCard';
 
@@ -148,6 +149,42 @@ function SuggestionStates() {
           />
           <SurpriseCard onPress={noop} />
         </div>
+      </State>
+    </Group>
+  );
+}
+
+const SALMON: CompareCardProps = {
+  name: 'Grilled salmon',
+  detail: 'Salmon, small rice',
+  numbers: {
+    kcalLabel: '~430 kcal',
+    rangeLabel: 'likely 340–520',
+    macrosLabel: '38g protein · 30g carbs · 16g fat',
+    afterLabel: 'After this: 140 kcal left today',
+    fit: 'fits',
+  },
+  onLog: noop,
+};
+
+function CompareStates() {
+  return (
+    <Group title="C62 CompareCard">
+      <State label="C62 CompareCard / Fits">
+        <CompareCard {...SALMON} />
+      </State>
+      <State label="C62 CompareCard / Tight fit">
+        <CompareCard
+          name="Beef burger"
+          numbers={{ kcalLabel: '~900 kcal', rangeLabel: 'likely 720–1,080', afterLabel: 'After this: 330 over today', fit: 'tightFit' }}
+          onLog={noop}
+        />
+      </State>
+      <State label="C62 CompareCard / Estimating">
+        <CompareCard name="Beef burger" />
+      </State>
+      <State label="C62 CompareCard / Not estimated">
+        <CompareCard name="Beef burger" note="Not in your library. It can be estimated when you're back online." />
       </State>
     </Group>
   );
@@ -307,6 +344,7 @@ export function InsightsGallery() {
         Suggestions and insights
       </h2>
       <SuggestionStates />
+      <CompareStates />
       <InsightStates />
       <TargetStates />
       <DishCheckStates />

@@ -29,6 +29,8 @@ import type { Id, MealItem, MealLog, OilLevel, PersonalItem, Place, PlaceType, U
 
 /** Log pre-selects the nearest saved Place within this distance (plan §9.4). */
 export const NEARBY_METRES = 150;
+/** Meal ideas favour Places within a short walk or ride, not only the one you're standing in. */
+export const IDEAS_NEARBY_METRES = 1_000;
 /** How many recent meals decide which Places were used last. */
 const RECENT_MEALS = 300;
 /** Plate history looks at this many of the Place's latest plates. */
@@ -54,6 +56,11 @@ export function distanceMetres(a: LatLng, b: LatLng): number {
   const dLng = rad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** The Places with saved coordinates within `maxMetres` of `at`. */
+export function placesNear(places: readonly Place[], at: LatLng, maxMetres: number): Place[] {
+  return places.filter((p) => p.coords && distanceMetres(p.coords, at) <= maxMetres);
 }
 
 /** The nearest Place with saved coordinates within `maxMetres` of `at`. */

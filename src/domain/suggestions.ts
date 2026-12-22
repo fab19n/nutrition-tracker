@@ -43,6 +43,8 @@ export interface MealSuggestion {
   proteinG: number;
   placeId?: Id;
   placeName?: string;
+  /** The Place is one you're near now (never set for home). */
+  nearby?: boolean;
   items: MealItem[];
   fit: SuggestionFit;
   score: number;
@@ -63,7 +65,7 @@ export interface SuggestionInput {
   /** Recent suggestion events; "ignored" ones lower a pick's score. */
   events?: SuggestionEvent[];
   weights: SuggestionWeights;
-  /** Places you're near now (none until location is wired in). */
+  /** Places you're near now (none without location). */
   nearbyPlaceIds?: Id[];
 }
 
@@ -545,7 +547,8 @@ function reasonFor(c: Candidate, role: SuggestionRole, input: SuggestionInput, m
   if (c.source === 'starter') {
     const home = c.home ? '. Easy to make at home' : '';
     if (mode === 'over') return 'One of the lightest options';
-    if (mode === 'little') return "Light, and fits what's left";
+    // Surprise me also draws from starters that don't fit.
+    if (mode === 'little' && fitFor(c.kcal, input.leftTodayKcal) === 'fits') return "Light, and fits what's left";
     if (role === 'usual') return `A common pick for ${SLOT_PHRASE[input.slot]}`;
     if (role === 'lighterSwap') return "Light, and fits what's left";
     return `Something new to try${home}`;
@@ -570,9 +573,16 @@ export function ideasMode(leftTodayKcal: number | null): IdeasMode {
   return 'normal';
 }
 
+/**
+ * Whether a meal fits in what's left today; without a budget everything does. `kcal` isn't rounded, so
+ * "Fits" never sits beside an "After this" line that says over.
+ */
+export function fitFor(kcal: number, leftTodayKcal: number | null): SuggestionFit {
+  return leftTodayKcal === null || kcal <= leftTodayKcal ? 'fits' : 'tightFit';
+}
+
 function toSuggestion(c: Candidate, role: SuggestionRole, input: SuggestionInput, score: number, mode: IdeasMode): MealSuggestion {
   const kcal = roundTo10(c.kcal);
-  const left = input.leftTodayKcal;
   const suggestion: MealSuggestion = {
     key: c.key,
     role,
@@ -581,13 +591,14 @@ function toSuggestion(c: Candidate, role: SuggestionRole, input: SuggestionInput
     kcal,
     proteinG: Math.round(c.proteinG),
     items: c.items.map((item) => ({ ...item, unitMacros: { ...item.unitMacros } })),
-    fit: left === null || kcal <= left ? 'fits' : 'tightFit',
+    fit: fitFor(c.kcal, input.leftTodayKcal),
     score,
   };
   if (c.placeId) {
     suggestion.placeId = c.placeId;
     const place = input.places.find((p) => p.id === c.placeId);
     if (place) suggestion.placeName = place.name;
+    if (place && place.type !== 'home' && input.nearbyPlaceIds?.includes(place.id)) suggestion.nearby = true;
   }
   return suggestion;
 }
@@ -630,7 +641,7 @@ export function suggestMeals(input: SuggestionInput): SuggestionResult {
   const used = new Set<string>();
   const usedNames = new Set<string>();
   const isFree = (c: Candidate): boolean => !used.has(c.key) && !usedNames.has(normaliseName(c.name));
-  const fits = (c: Candidate): boolean => left === null || roundTo10(c.kcal) <= left;
+  const fits = (c: Candidate): boolean => fitFor(c.kcal, left) === 'fits';
   const best = (pool: Candidate[], bonus: (c: Candidate) => number = () => 0): Candidate | undefined => {
     const free = pool.filter(isFree);
     if (mode === 'over') return [...free].sort((a, b) => a.kcal - b.kcal || score(b) - score(a))[0];

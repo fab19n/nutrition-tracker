@@ -11,7 +11,7 @@ import { geolocationAvailable, markPrimerSeen, readPrimerSeen } from '@/screens/
 
 export const LOCATION_PRIMER = {
   title: "Save this Place's spot?",
-  body: "Kira Makan keeps only this Place's own spot, never where you've been. Log uses it to pick this Place when you're within about 150 m.",
+  body: "Kira Makan keeps only this Place's own spot, never where you've been. Log uses it to pick this Place when you're within about 150 m, and Meal ideas favours it when you're near.",
   allowLabel: 'Allow location',
 } as const;
 

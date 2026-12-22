@@ -353,6 +353,18 @@ describe('S09 Log sheet', () => {
     expect(router.state.location.state).toEqual({ eatenAt: '2026-10-15T13:00:00.000Z', slot: 'dinner', placeId: DEMO_IDS.places.home });
   });
 
+  it('opens Meal ideas in place of the sheet, but not while logging an earlier meal', async () => {
+    const user = userEvent.setup();
+    const first = renderLogRoutes('/?sheet=log');
+    await user.click(await screen.findByRole('button', { name: 'Meal ideas' }));
+    await waitFor(() => expect(first.router.state.location.pathname).toBe('/ideas'));
+    expect(first.router.state.historyAction).toBe('REPLACE');
+    first.unmount();
+    renderLogRoutes('/?sheet=log&at=2026-10-15T13:00:00.000Z');
+    expect(await screen.findByRole('button', { name: 'Cook a meal' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Meal ideas' })).toBeNull();
+  });
+
   describe('Cook a meal', () => {
     /** A dish with something in it, last used at `usedAt`. */
     const dish = async (name: string, usedAt: string) => {

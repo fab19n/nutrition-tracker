@@ -107,7 +107,7 @@ export interface LogNavState {
   slot?: MealSlot;
   /** eatenAt came from the slot chip (ReviewMeta.timeFromSlot). */
   timeFromSlot?: boolean;
-  /** Back from Review: the plate builder picks its plate up from the review draft. */
+  /** Back from Review: the plate builder picks its plate up from the review draft, Meal ideas its comparison. */
   restore?: boolean;
 }
 
