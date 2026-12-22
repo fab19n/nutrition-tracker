@@ -59,6 +59,8 @@ export interface GoalEditorFieldsProps {
    * view and focused, so a field off-screen isn't a Save that does nothing.
    */
   focusSeq?: number;
+  /** Opened to set the end: the End field takes the focus once, when the form first shows. */
+  startAtEnd?: boolean;
   /** Pause: say that the length is picked when switching (a goal not switched to yet). */
   switchNote?: boolean;
 }
@@ -244,6 +246,7 @@ export function GoalEditorFields({
   endDateMax,
   errors = {},
   focusSeq,
+  startAtEnd = false,
   switchNote = false,
 }: GoalEditorFieldsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -271,6 +274,14 @@ export function GoalEditorFields({
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: 'center' });
   }, [focusSeq]);
+
+  useEffect(() => {
+    if (!startAtEnd) return;
+    const target = rootRef.current?.querySelector<HTMLElement>('[data-field="end"]');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'center' });
+    // Only on the first show: later edits keep the focus where it is.
+  }, []);
 
   return (
     <div ref={rootRef} className={styles.fields}>

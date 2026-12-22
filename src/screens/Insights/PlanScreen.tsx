@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from 'react-router';
 import { goBack } from '@/app/history';
 import { PATHS } from '@/app/paths';
+import { GoalDateCard } from '@/components/GoalDateCard/GoalDateCard';
 import { MetricRow, MetricTile } from '@/components/MetricTile/MetricTile';
 import { PlanChart } from '@/components/PlanChart/PlanChart';
 import { SkeletonList } from '@/components/Skeleton/Skeleton';
@@ -8,6 +9,7 @@ import { SubScreenHeader } from '@/components/TopBar/TopBar';
 import { Card } from '@/components/ui/Card';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { usePlanView } from '@/db/planProgress';
+import { END_WEIGHT_STATE } from '@/screens/Goals/endWeightLink';
 import { planScreenModel, type PlanCheckModel, type PlanRow } from './planModel';
 import styles from './PlanScreen.module.css';
 
@@ -69,7 +71,7 @@ export default function PlanScreen() {
   }
 
   const model = planScreenModel(view);
-  const { weight, energy, workouts, check } = model;
+  const { weight, goalDate, energy, workouts, check } = model;
   const { actual, plan } = view.progress.weight;
 
   return (
@@ -104,16 +106,7 @@ export default function PlanScreen() {
           {weight.chart ? (
             <PlanChart className={styles.card} actual={actual} plan={plan} startLabel={weight.chart.startLabel} endLabel={weight.chart.endLabel} ariaLabel={weight.chart.ariaLabel} />
           ) : null}
-          {weight.end ? (
-            <Card radius="card" padding="14px 16px" className={styles.card}>
-              <h3 className={styles.cardLabel}>{weight.end.title}</h3>
-              {weight.end.lines.map((line) => (
-                <p key={line} className={styles.line}>
-                  {line}
-                </p>
-              ))}
-            </Card>
-          ) : null}
+          {goalDate ? <GoalDateCard className={styles.card} {...goalDate} onAction={() => navigate(PATHS.goal(view.goal.id), { state: END_WEIGHT_STATE })} /> : null}
 
           <SectionHeading>Calories against your budget</SectionHeading>
           <p className={styles.intro}>{energy.note}</p>

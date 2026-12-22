@@ -12,8 +12,9 @@ import { presetFor } from '@/db/seed/defaults';
 import type { ActiveGoal } from '@/db/selectors';
 import { switchedWeek } from '@/domain/budget';
 import { addDays, compareDays, dayParts, daysBetween, weekStartOf, weekdayIndex } from '@/domain/day';
-import { fmtApprox, fmtClock, fmtDayShort, fmtGrams, fmtInt, fmtKg, fmtKgRate, fmtRange, fmtWeekday, roundTo10 } from '@/domain/format';
-import { PAUSE_UNTIL_MAX_DAYS, endConditionState, goalWeek, periodOn, type EndState, type GoalDraft } from '@/domain/goals';
+import { fmtApprox, fmtClock, fmtDayShort, fmtGrams, fmtInt, fmtKg, fmtKgRate, fmtRange, fmtRoughDay, fmtWeekday, roundTo10 } from '@/domain/format';
+import { dateAtPace } from '@/domain/plan';
+import { END_WEIGHT_LIMIT, PAUSE_UNTIL_MAX_DAYS, endConditionState, goalWeek, periodOn, type EndState, type GoalDraft } from '@/domain/goals';
 import { KCAL_PER_KG, dailyTargetFor, deficitForPace, macrosForTarget, paceOf } from '@/domain/targets';
 import type { Goal, GoalPeriod, GoalTemplate, GoalVersion, InsightGroup, LogicalDay, TimingRules } from '@/domain/types';
 import { startsWhen } from '@/screens/Insights/targetModel';
@@ -255,8 +256,20 @@ export function startsNote(detail: Pick<GoalDetail, 'role' | 'everUsed' | 'versi
   return `Target changes start ${when}.${today}`;
 }
 
-/** Under the end fields: how far there is to go, or that it was reached. */
-export function endHint(state: EndState): string | undefined {
+/** ". At 0.5 kg a week, around mid-Jan 2027", or nothing until there is a real weight and a pace. */
+function atPaceText(state: Extract<EndState, { kind: 'weight' }>, plan: { today: LogicalDay; paceKgPerWeek: number } | undefined): string {
+  const { weightKg, trendKg } = state;
+  if (!plan || plan.paceKgPerWeek === 0 || trendKg === undefined) return '';
+  if (!(weightKg >= END_WEIGHT_LIMIT.min && weightKg <= END_WEIGHT_LIMIT.max)) return '';
+  const pace = Math.abs(plan.paceKgPerWeek);
+  return `. At ${fmtKgRate(pace)} a week, around ${fmtRoughDay(dateAtPace(plan.today, Math.abs(trendKg - weightKg), pace))}`;
+}
+
+/**
+ * Under the end fields: how far there is to go, or that it was reached. With the form's pace, a
+ * weight also says roughly when that pace would get there.
+ */
+export function endHint(state: EndState, plan?: { today: LogicalDay; paceKgPerWeek: number }): string | undefined {
   switch (state.kind) {
     case 'none':
       return undefined;
@@ -265,7 +278,8 @@ export function endHint(state: EndState): string | undefined {
       return `Ends ${fmtDayShort(state.date)} · ${state.daysLeft === 1 ? '1 day' : `${fmtInt(state.daysLeft)} days`} to go`;
     case 'weight':
       if (state.trendKg === undefined) return 'No trend yet. Weigh in to track it.';
-      return state.reached ? `Reached: your trend is ${fmtKg(state.trendKg)}` : `Your trend is ${fmtKg(state.trendKg)} now`;
+      if (state.reached) return `Reached: your trend is ${fmtKg(state.trendKg)}`;
+      return `Your trend is ${fmtKg(state.trendKg)} now${atPaceText(state, plan)}`;
   }
 }
 

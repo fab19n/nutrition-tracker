@@ -164,6 +164,25 @@ export function fmtDateYear(day: LogicalDay): string {
   return `${p.day} ${monthShort(p.month)} ${p.year}`;
 }
 
+/** '2027-01-15' → 'mid-Jan': a third of a month, for dates that are only an estimate. */
+function monthPart(day: LogicalDay): string {
+  const p = dayParts(day);
+  const month = monthShort(p.month);
+  return p.day <= 10 ? `early ${month}` : p.day <= 20 ? `mid-${month}` : `late ${month}`;
+}
+
+/** '2027-01-15' → 'mid-Jan 2027'. */
+export function fmtRoughDay(day: LogicalDay): string {
+  return `${monthPart(day)} ${dayParts(day).year}`;
+}
+
+/** 'mid-Jan to late Feb 2027'; across years 'late Dec 2026 to mid-Jan 2027'; one part when both ends share it. */
+export function fmtRoughRange(from: LogicalDay, to: LogicalDay): string {
+  const end = fmtRoughDay(to);
+  if (fmtRoughDay(from) === end) return end;
+  return `${dayParts(from).year === dayParts(to).year ? monthPart(from) : fmtRoughDay(from)} to ${end}`;
+}
+
 /** Whole days since: 0 → 'today', 1 → 'yesterday', 41 → '41 days ago'. */
 export function ageText(days: number): string {
   if (days === 0) return 'today';

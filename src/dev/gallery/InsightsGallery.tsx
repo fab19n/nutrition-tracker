@@ -3,6 +3,7 @@ import { DishCheckRow } from '@/components/DishCheckRow/DishCheckRow';
 import { EvidenceList, type EvidenceItem } from '@/components/EvidenceList/EvidenceList';
 import { InsightCard } from '@/components/InsightCard/InsightCard';
 import { RecurringList } from '@/components/RecurringRow/RecurringRow';
+import { GoalDateCard } from '@/components/GoalDateCard/GoalDateCard';
 import { CompareCard, type CompareCardProps } from '@/components/CompareCard/CompareCard';
 import { SuggestionCard, SurpriseCard } from '@/components/SuggestionCard/SuggestionCard';
 import { TargetSuggestionCard, type TargetSuggestionCardProps } from '@/components/TargetSuggestionCard/TargetSuggestionCard';
@@ -185,6 +186,18 @@ function CompareStates() {
       </State>
       <State label="C62 CompareCard / Not estimated">
         <CompareCard name="Beef burger" note="Not in your library. It can be estimated when you're back online." />
+      </State>
+      <State label="C63 GoalDateCard / Range">
+        <GoalDateCard
+          title="Towards 75.0 kg"
+          lines={['3.0 kg to go', 'At your pace now: roughly mid-Dec 2026 to late Feb 2027', "At your plan's pace: around late Nov 2026"]}
+          note="An estimate from your last 4 weeks of weigh-ins. It moves as you weigh in."
+          actionLabel="Change goal weight"
+          onAction={noop}
+        />
+      </State>
+      <State label="C63 GoalDateCard / No goal weight">
+        <GoalDateCard title="When could you get there?" lines={["Add a goal weight to see roughly when you'd reach it."]} actionLabel="Add a goal weight" onAction={noop} />
       </State>
     </Group>
   );

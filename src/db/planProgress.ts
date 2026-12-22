@@ -10,6 +10,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db as appDb, type KiraMakanDb } from '@/db/db';
 import { useToday } from '@/db/hooks';
 import {
+  latestGoalVersion,
   listBonusesInRange,
   listDayRecordsInRange,
   listGoalPeriods,
@@ -38,6 +39,8 @@ export interface PlanView {
   paused: boolean;
   /** The plan's pace today (positive = losing). */
   paceKgPerWeek: number;
+  /** The pace of a target change waiting for a later day, if any. */
+  pendingPaceKgPerWeek?: number;
   progress: PlanProgress;
 }
 
@@ -105,7 +108,9 @@ export async function getPlanView(db: KiraMakanDb, opts: ReadOptions = {}): Prom
     days,
     trend: weightTrend(weights),
   });
-  return { today, goal: active.goal, version: active.version, start, paused: active.paused, paceKgPerWeek, progress };
+  const newest = await latestGoalVersion(db, active.goal.id);
+  const pending = newest && compareDays(newest.effectiveFrom, today) > 0 ? { pendingPaceKgPerWeek: paceOf(active.goal, newest) } : {};
+  return { today, goal: active.goal, version: active.version, start, paused: active.paused, paceKgPerWeek, ...pending, progress };
 }
 
 /** Insights › Your plan, and its card: re-read when the data changes or the day rolls over. */

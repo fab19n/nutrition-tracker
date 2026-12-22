@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { Trash2 } from 'lucide-react';
 import { goBack } from '@/app/history';
 import { PATHS } from '@/app/paths';
+import { GoalDateCard } from '@/components/GoalDateCard/GoalDateCard';
 import { MetricRow, MetricTile, type MetricTone } from '@/components/MetricTile/MetricTile';
 import { SubScreenHeader } from '@/components/TopBar/TopBar';
 import { WeightEntry } from '@/components/WeightEntry/WeightEntry';
@@ -13,6 +14,7 @@ import { SectionHeading } from '@/components/ui/SectionHeading';
 import { deleteWeight } from '@/db/actions';
 import { saveWeighIn } from '@/db/diary';
 import { useActiveGoal, useNow, useProfile, useToday, useWeightTrend } from '@/db/hooks';
+import { usePlanView } from '@/db/planProgress';
 import { paceOf } from '@/domain/targets';
 import type { TrendPoint } from '@/domain/trend';
 import { DEFAULT_TZ, addDays, compareDays, zonedParts } from '@/domain/day';
@@ -20,6 +22,8 @@ import { fmtDayShort, fmtKg, fmtKgDelta, fmtTime } from '@/domain/format';
 import type { Goal, LogicalDay, WeightLog } from '@/domain/types';
 import { useUiStore } from '@/state/ui';
 import { dayMonth, kgNumber } from '@/screens/Diary/diaryModel';
+import { END_WEIGHT_STATE } from '@/screens/Goals/endWeightLink';
+import { goalDateModel } from '@/screens/Insights/planModel';
 import { fmtPaceKg } from '@/screens/Setup/fields';
 import styles from './WeightScreen.module.css';
 
@@ -99,6 +103,7 @@ export default function WeightScreen() {
   const now = useNow();
   const trend = useWeightTrend();
   const active = useActiveGoal();
+  const planView = usePlanView();
 
   const location = useLocation();
   // Weight opens from More, Settings and the Diary: Back returns to whichever it was.
@@ -152,6 +157,7 @@ export default function WeightScreen() {
   // The pace of the target in force today (a "Change pace instead" version has its own).
   const goalPace = active ? { template: active.goal.template, paceKgPerWeek: paceOf(active.goal, active.version) } : undefined;
   const plan = planTile(goalPace);
+  const goalDate = planView ? goalDateModel(planView) : undefined;
   const shown = showAll ? entries : entries.slice(0, RECENT_COUNT);
 
   return (
@@ -197,6 +203,10 @@ export default function WeightScreen() {
             />
             <MetricTile label="Plan" value={plan.value} sub={plan.sub} />
           </MetricRow>
+
+          {goalDate && planView ? (
+            <GoalDateCard className={styles.block} {...goalDate} onAction={() => navigate(PATHS.goal(planView.goal.id), { state: END_WEIGHT_STATE })} />
+          ) : null}
 
           <SectionHeading>Recent weigh-ins</SectionHeading>
           <Card radius="card" padding="4px 14px" className={styles.listCard}>

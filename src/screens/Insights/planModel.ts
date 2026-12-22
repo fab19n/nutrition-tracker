@@ -5,18 +5,20 @@
  */
 import type { MetricTone } from '@/components/MetricTile/MetricTile';
 import { addDays } from '@/domain/day';
-import { fmtDateYear, fmtDayRange, fmtDayShort, fmtInt, fmtKg, fmtKgDelta, fmtKgRate, roundTo10 } from '@/domain/format';
-import { CHECK_AGREE_KCAL, type PlanCheck, type PlanProgress, type PlanWeight } from '@/domain/plan';
+import { fmtDateYear, fmtDayRange, fmtDayShort, fmtInt, fmtKg, fmtKgDelta, fmtKgRate, fmtRoughDay, fmtRoughRange, roundTo10 } from '@/domain/format';
+import { CHECK_AGREE_KCAL, type PlanCheck, type PlanGoalDate, type PlanProgress, type PlanWeight } from '@/domain/plan';
 import type { Goal, GoalVersion, LogicalDay } from '@/domain/types';
 
 /** What the model needs of a PlanView (src/db/planProgress.ts); the view satisfies it as is. */
 export interface PlanModelInput {
-  goal: Pick<Goal, 'name' | 'template'>;
+  goal: Pick<Goal, 'name' | 'template' | 'endCondition'>;
   version: Pick<GoalVersion, 'dailyKcal'>;
   start: LogicalDay;
   paused: boolean;
   /** The plan's pace today (positive = losing). */
   paceKgPerWeek: number;
+  /** The pace of a target change waiting for tomorrow, if any. */
+  pendingPaceKgPerWeek?: number;
   progress: PlanProgress;
 }
 
@@ -80,7 +82,6 @@ export interface PlanWeightModel {
   note: string;
   tiles: PlanTile[];
   chart?: { startLabel: string; endLabel: string; ariaLabel: string };
-  end?: { title: string; lines: string[] };
 }
 
 function verdictCopy(w: PlanWeight): { headline: string; tone: MetricTone; note: string } {
@@ -146,15 +147,63 @@ function weightModel(input: PlanModelInput): PlanWeightModel {
       ariaLabel: `Weight trend ${fmtKg(w.nowKg)}${side}.`,
     };
   }
-  if (w.end) {
-    if (w.end.reached) {
-      model.end = { title: `Reached ${fmtKg(w.end.targetKg)}`, lines: ['Your trend is at or past the end weight you set.'] };
-    } else {
-      const lines = [`${fmtKg(w.end.kgToGo)} to go`];
-      if (w.end.atPlanPace) lines.push(`At your plan's pace: around ${fmtDateYear(w.end.atPlanPace)}`);
-      lines.push(w.end.atCurrentPace ? `At your pace now: around ${fmtDateYear(w.end.atCurrentPace)}` : "At your pace now: your trend isn't moving that way yet");
-      model.end = { title: `Towards ${fmtKg(w.end.targetKg)}`, lines };
-    }
+  return model;
+}
+
+// ---------------------------------------------------------------------------
+// The goal weight, and roughly when
+// ---------------------------------------------------------------------------
+
+export interface GoalDateModel {
+  title: string;
+  lines: string[];
+  /** How to read the range. */
+  note?: string;
+  /** Opens the goal's end weight. */
+  actionLabel: string;
+}
+
+function yourPaceText(date: PlanGoalDate): string {
+  switch (date.kind) {
+    case 'early':
+      return 'needs about two weeks of regular weigh-ins';
+    case 'stale':
+      return 'weigh in to bring it up to date';
+    case 'away':
+      return "your trend isn't moving that way yet";
+    case 'far':
+      return 'more than 2 years away';
+    case 'range':
+      return date.to ? `roughly ${fmtRoughRange(date.from, date.to)}` : `${fmtRoughDay(date.from)} at the earliest`;
+  }
+}
+
+/**
+ * The goal weight card on Your plan and on Weight, so both say the same. Undefined when a weight
+ * makes no sense: a pause, a hold (now or from tomorrow: no direction to finish in), or a goal that ends on a date.
+ */
+export function goalDateModel(input: Pick<PlanModelInput, 'goal' | 'paused' | 'paceKgPerWeek' | 'pendingPaceKgPerWeek' | 'progress'>): GoalDateModel | undefined {
+  const { goal, paused, paceKgPerWeek, progress } = input;
+  if (paused || paceKgPerWeek === 0 || input.pendingPaceKgPerWeek === 0) return undefined;
+  const change = 'Change goal weight';
+  const targetKg = goal.endCondition?.weightKg;
+  const { end } = progress.weight;
+  if (targetKg === undefined) {
+    if (goal.endCondition?.date !== undefined) return undefined;
+    return { title: 'When could you get there?', lines: ["Add a goal weight to see roughly when you'd reach it."], actionLabel: 'Add a goal weight' };
+  }
+  const title = `Towards ${fmtKg(targetKg)}`;
+  if (!end) return { title, lines: ['Weigh in to see how far there is to go, and roughly when.'], actionLabel: change };
+  if (end.reached) return { title: `Reached ${fmtKg(targetKg)}`, lines: ['Your trend is at or past the goal weight you set.'], actionLabel: change };
+
+  const lines = [`${end.kgToGo < 0.05 ? 'Less than 0.1 kg' : fmtKg(end.kgToGo)} to go`];
+  if (end.atYourPace) lines.push(`At your pace now: ${yourPaceText(end.atYourPace)}`);
+  if (end.atPlanPace) lines.push(`At your plan's pace: around ${fmtRoughDay(end.atPlanPace)}`);
+  const model: GoalDateModel = { title, lines, actionLabel: change };
+  if (end.atYourPace?.kind === 'range') {
+    model.note = end.atYourPace.to
+      ? 'An estimate from your last 4 weeks of weigh-ins. It moves as you weigh in.'
+      : 'Normal ups and downs make the latest date too uncertain to show. It moves as you weigh in.';
   }
   return model;
 }
@@ -318,6 +367,7 @@ export interface PlanScreenModel {
   facts: string[];
   paused: boolean;
   weight: PlanWeightModel;
+  goalDate?: GoalDateModel;
   energy: PlanEnergyModel;
   workouts: PlanWorkoutsModel;
   check: PlanCheckModel;
@@ -325,6 +375,7 @@ export interface PlanScreenModel {
 
 export function planScreenModel(input: PlanModelInput): PlanScreenModel {
   const { progress } = input;
+  const goalDate = goalDateModel(input);
   const since = progress.daysIn === 0 ? `Starts today · ${fmtDateYear(input.start)}` : `Since ${fmtDateYear(input.start)} · ${spanText(progress.daysIn)} in`;
   return {
     name: input.goal.name,
@@ -332,6 +383,7 @@ export function planScreenModel(input: PlanModelInput): PlanScreenModel {
     facts: input.paused ? [] : [`Target ${fmtInt(input.version.dailyKcal)} kcal a day`, `Plan ${paceText(input.paceKgPerWeek)}`],
     paused: input.paused,
     weight: weightModel(input),
+    ...(goalDate ? { goalDate } : {}),
     energy: energyModel(progress),
     workouts: workoutsModel(progress),
     check: checkModel(progress),

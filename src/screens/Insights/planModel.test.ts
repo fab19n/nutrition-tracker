@@ -2,7 +2,7 @@ import { addDays } from '@/domain/day';
 import { fmtDateYear, fmtKg, fmtKgDelta } from '@/domain/format';
 import { planProgress, type PlanDay, type PlanInput } from '@/domain/plan';
 import type { TrendPoint } from '@/domain/trend';
-import { kgText, paceText, planCardModel, planScreenModel, spanText, type PlanModelInput } from './planModel';
+import { goalDateModel, kgText, paceText, planCardModel, planScreenModel, spanText, type PlanModelInput } from './planModel';
 
 const START = '2026-10-05';
 
@@ -46,7 +46,7 @@ function model({ count = 28, perWeek = 0.5, pace = 0.5, day = {}, endKg, paused 
     days: Array.from({ length: count }, (_, i) => planDay(i, { paceKgPerWeek: pace, ...(typeof day === 'function' ? day(i) : day) })),
     trend: trend ?? trendFalling(count, perWeek),
   };
-  return { goal: { name: 'Cut', template: 'cut' }, version: { dailyKcal: 1800 }, start: START, paused, paceKgPerWeek: pace, progress: planProgress(input) };
+  return { goal: { name: 'Cut', template: 'cut', ...input.goal }, version: { dailyKcal: 1800 }, start: START, paused, paceKgPerWeek: pace, progress: planProgress(input) };
 }
 
 describe('small wording helpers', () => {
@@ -110,24 +110,61 @@ describe('the screen: weight', () => {
     const { chart } = planScreenModel(model({ perWeek: 0.2 })).weight;
     expect(chart).toMatchObject({ endLabel: 'today', ariaLabel: 'Weight trend 79.2 kg, 1.2 kg short of the plan.' });
   });
+});
 
-  it('shows the way to an end weight, at the plan\'s pace and at yours', () => {
-    const { end } = planScreenModel(model({ perWeek: 0.25, endKg: 75 })).weight;
-    expect(end?.title).toBe('Towards 75.0 kg');
-    expect(end?.lines).toEqual([
-      '4.0 kg to go',
-      `At your plan's pace: around ${fmtDateYear(addDays(START, 28 + 56))}`,
-      `At your pace now: around ${fmtDateYear(addDays(START, 28 + 112))}`,
-    ]);
+describe('the goal weight card', () => {
+  const card = (world: World) => goalDateModel(model(world));
+
+  it('says how far, and roughly when, at your pace as a range and at the plan\'s', () => {
+    // 78 now, 4 kg to go: 56 days at the plan's pace, 2 Nov + 56 = 28 Dec.
+    const m = card({ perWeek: 0.5, endKg: 74 });
+    expect(m?.title).toBe('Towards 74.0 kg');
+    expect(m?.lines[0]).toBe('4.0 kg to go');
+    expect(m?.lines[1]).toMatch(/^At your pace now: roughly .+ to .+ 20\d\d$/);
+    expect(m?.lines[2]).toBe("At your plan's pace: around late Dec 2026");
+    expect(m?.note).toMatch(/It moves as you weigh in/);
+    expect(m?.actionLabel).toBe('Change goal weight');
   });
 
-  it('says plainly when the trend is not moving towards the end weight', () => {
-    const { end } = planScreenModel(model({ perWeek: 0, endKg: 75 })).weight;
-    expect(end?.lines.at(-1)).toBe("At your pace now: your trend isn't moving that way yet");
+  it('gives only the early side when the late one is open', () => {
+    const open = card({ perWeek: 0.12, endKg: 77 });
+    expect(open?.lines[1]).toMatch(/^At your pace now: \S+ .*at the earliest$/);
+    expect(open?.note).toMatch(/latest date too uncertain/);
   });
 
-  it('says when the end weight is reached', () => {
-    expect(planScreenModel(model({ perWeek: 0.5, endKg: 79 })).weight.end?.title).toBe('Reached 79.0 kg');
+  it('says why there is no date yet, with no note about a range', () => {
+    const away = card({ perWeek: 0, endKg: 75 });
+    expect(away?.lines[1]).toBe("At your pace now: your trend isn't moving that way yet");
+    expect(away?.note).toBeUndefined();
+    expect(card({ count: 10, endKg: 75 })?.lines[1]).toBe('At your pace now: needs about two weeks of regular weigh-ins');
+    expect(card({ count: 50, endKg: 74, trend: trendFalling(20, 0.5) })?.lines[1]).toBe('At your pace now: weigh in to bring it up to date');
+    expect(card({ perWeek: 0.1, endKg: 40 })?.lines[1]).toBe('At your pace now: more than 2 years away');
+  });
+
+  it('asks for a weigh-in when there is none to measure from', () => {
+    expect(card({ endKg: 75, trend: [] })?.lines).toEqual(['Weigh in to see how far there is to go, and roughly when.']);
+  });
+
+  it('says when the goal weight is reached', () => {
+    expect(card({ perWeek: 0.5, endKg: 79 })?.title).toBe('Reached 79.0 kg');
+  });
+
+  it('offers to add one when there is none', () => {
+    expect(card({})).toMatchObject({ actionLabel: 'Add a goal weight' });
+  });
+
+  it('is left out for a pause, a hold, and a goal that ends on a date', () => {
+    expect(card({ paused: true, endKg: 75 })).toBeUndefined();
+    expect(card({ pace: 0, perWeek: 0, endKg: 75 })).toBeUndefined();
+    expect(goalDateModel({ ...model({ endKg: 75 }), pendingPaceKgPerWeek: 0 })).toBeUndefined();
+    expect(goalDateModel({ ...model({ endKg: 75 }), pendingPaceKgPerWeek: 0.25 })).toBeDefined();
+    const dated = model();
+    expect(goalDateModel({ ...dated, goal: { ...dated.goal, endCondition: { date: '2026-12-01' } } })).toBeUndefined();
+  });
+
+  it('is the same card on Your plan', () => {
+    const m = model({ endKg: 75 });
+    expect(planScreenModel(m).goalDate).toEqual(goalDateModel(m));
   });
 });
 

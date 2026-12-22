@@ -61,12 +61,6 @@
   padding-top: 12px;
 }
 
-.line {
-  margin: 4px 0 0;
-  font-size: 14px;
-  line-height: 1.4;
-}
-
 .intro {
   margin: 0;
   padding: 0 var(--pad-text-x) 4px;

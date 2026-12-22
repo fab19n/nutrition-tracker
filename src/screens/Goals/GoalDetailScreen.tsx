@@ -39,6 +39,7 @@ import { fmtDayShort, fmtWeekday } from '@/domain/format';
 import { useUiStore } from '@/state/ui';
 import { useInFlight } from '@/screens/inFlight';
 import { historyRows, startsWhen } from '@/screens/Insights/targetModel';
+import { opensEndWeight, withWeightEnd } from './endWeightLink';
 import { GoalEndNote, maintainPath } from './GoalEndNote';
 import {
   GOAL_ERRORS,
@@ -102,7 +103,7 @@ function rolePill(detail: GoalDetail) {
   }
 }
 
-function GoalDetailView({ detail, onBack, backLabel }: { detail: GoalDetail; onBack: () => void; backLabel: string }) {
+function GoalDetailView({ detail, onBack, backLabel, atEndWeight }: { detail: GoalDetail; onBack: () => void; backLabel: string; atEndWeight: boolean }) {
   const navigate = useNavigate();
   const now = useNow();
   const showToast = useUiStore((s) => s.showToast);
@@ -110,7 +111,14 @@ function GoalDetailView({ detail, onBack, backLabel }: { detail: GoalDetail; onB
   const { goal, today, role } = detail;
   const pause = goal.template === 'pause';
 
-  const [edit, setEdit] = useState<GoalEditorValue | null>(null);
+  // The form starts from the newest target (a change waiting for tomorrow included).
+  const source = formFromGoal(goal, detail.pending ?? detail.version);
+  // Sent here to set a goal weight: the form opens with that end picked and its field ready.
+  const [edit, setEdit] = useState<GoalEditorValue | null>(() => (atEndWeight && source.end.kind !== 'weight' ? withWeightEnd(source) : null));
+  useEffect(() => {
+    // Used once: coming back to this screen, or a reload, opens it as usual.
+    if (atEndWeight) navigate('.', { replace: true, state: null, preventScrollReset: true });
+  }, []);
   const [errors, setErrors] = useState<GoalDraftErrors>({});
   // Bumped when Save finds errors, so the form takes the user to the first one.
   const [focusSeq, setFocusSeq] = useState(0);
@@ -119,8 +127,6 @@ function GoalDetailView({ detail, onBack, backLabel }: { detail: GoalDetail; onB
   const [untilDate, setUntilDate] = useState(() => pausePickDefault(today));
   const preview = useSwitchPreview(sheetOpen ? goal.id : undefined);
 
-  // The form starts from the newest target (a change waiting for tomorrow included).
-  const source = formFromGoal(goal, detail.pending ?? detail.version);
   const value = edit ?? source;
   const dirty = edit !== null && !sameForm(edit, source);
   const targetDirty = edit !== null && targetFieldsChanged(edit, source);
@@ -228,6 +234,7 @@ function GoalDetailView({ detail, onBack, backLabel }: { detail: GoalDetail; onB
     role === 'current' && !detail.current?.paused && !detail.next && end.kind !== 'none' && end.reached ? { ...end, reached: true as const } : undefined;
   const endPath = maintainPath(detail.maintain);
   const formEnd = formEndState(value, { today, paceKgPerWeek: value.paceKgPerWeek, ...(detail.trendKg !== undefined ? { trendKg: detail.trendKg } : {}) });
+  const formEndHint = formEnd ? endHint(formEnd, { today, paceKgPerWeek: value.paceKgPerWeek }) : undefined;
   const history = historyRows({ history: detail.history, goal, today }, { inForce: role === 'current' });
   // A goal booked for a later day (a pause's resume) can start from tomorrow instead.
   const startsLater = role === 'next' && (detail.startsOn ?? addDays(today, 1)) !== addDays(today, 1);
@@ -278,13 +285,14 @@ function GoalDetailView({ detail, onBack, backLabel }: { detail: GoalDetail; onB
           macros: macrosNote(value.dailyKcal, value.proteinG, targetDirty ? undefined : (detail.pending ?? detail.version)),
           ...(targetDirty ? { starts: startsNote(detail, now) } : {}),
           ...(goal.template === 'festive' ? { range: rangeLine(value.dailyKcal, value.rangePct) } : {}),
-          ...(formEnd ? { end: endHint(formEnd) } : {}),
+          ...(formEndHint ? { end: formEndHint } : {}),
         }}
         allowWeightEnd={value.paceKgPerWeek !== 0}
         endDateMin={addDays(today, 1)}
         endDateMax={addDays(today, END_DATE_MAX_DAYS)}
         errors={errors}
         focusSeq={focusSeq}
+        startAtEnd={atEndWeight}
         switchNote={role === 'saved'}
       />
 
@@ -434,5 +442,5 @@ export default function GoalDetailScreen() {
   }
   // A template row isn't a goal yet: it opens S43 with that template picked.
   if (detail.role === 'template') return <Navigate to={PATHS.goalNew(detail.goal.template)} replace />;
-  return <GoalDetailView key={detail.goal.id} detail={detail} onBack={back} backLabel={backLabel} />;
+  return <GoalDetailView key={detail.goal.id} detail={detail} onBack={back} backLabel={backLabel} atEndWeight={opensEndWeight(location.state, detail)} />;
 }

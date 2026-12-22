@@ -256,6 +256,12 @@ describe('form hints', () => {
     expect(endHint(endConditionState({ date: SAT }, at16))).toBe('Ends Sat 17 Oct · 1 day to go');
     expect(endHint(endConditionState({ date: TODAY }, at16))).toBe('Reached on Fri 16 Oct');
     expect(endHint(endConditionState({ weightKg: 75 }, { ...at16, trendKg: 77.99 }))).toBe('Your trend is 78.0 kg now');
+    // 2.99 kg at 0.5 a week is 42 days on: 27 Nov.
+    const cut = { today: TODAY, paceKgPerWeek: 0.5 };
+    expect(endHint(endConditionState({ weightKg: 75 }, { ...at16, trendKg: 77.99 }), cut)).toBe('Your trend is 78.0 kg now. At 0.5 kg a week, around late Nov 2026');
+    // Still typing "7", or nothing typed: no date yet.
+    expect(endHint({ kind: 'weight', weightKg: 7, reached: false, trendKg: 77.99 }, cut)).toBe('Your trend is 78.0 kg now');
+    expect(endHint({ kind: 'weight', weightKg: Number.NaN, reached: false, trendKg: 77.99 }, cut)).toBe('Your trend is 78.0 kg now');
     expect(endHint(endConditionState({ weightKg: 78 }, { ...at16, trendKg: 77.99 }))).toBe('Reached: your trend is 78.0 kg');
     expect(endHint(endConditionState({ weightKg: 75 }, at16))).toBe('No trend yet. Weigh in to track it.');
   });

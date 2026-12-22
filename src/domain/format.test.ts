@@ -4,6 +4,8 @@ import {
   fmtApprox,
   fmtClock,
   fmtDateYear,
+  fmtRoughDay,
+  fmtRoughRange,
   fmtDayLetter,
   fmtDayRange,
   fmtDayShort,
@@ -142,6 +144,13 @@ describe('days', () => {
   it('formats a date with the year, no weekday', () => {
     expect(fmtDateYear('2026-10-16')).toBe('16 Oct 2026');
     expect(fmtDateYear('2027-01-05')).toBe('5 Jan 2027');
+  });
+
+  it('reads an estimated date as a third of a month', () => {
+    expect(['2027-01-10', '2027-01-11', '2027-01-20', '2027-01-21'].map(fmtRoughDay)).toEqual(['early Jan 2027', 'mid-Jan 2027', 'mid-Jan 2027', 'late Jan 2027']);
+    expect(fmtRoughRange('2027-01-15', '2027-02-25')).toBe('mid-Jan to late Feb 2027');
+    expect(fmtRoughRange('2026-12-30', '2027-01-15')).toBe('late Dec 2026 to mid-Jan 2027');
+    expect(fmtRoughRange('2027-01-12', '2027-01-19')).toBe('mid-Jan 2027');
   });
 
   it('says how long ago in whole days', () => {

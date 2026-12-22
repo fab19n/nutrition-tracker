@@ -111,7 +111,7 @@ describe('NewGoalScreen (S43)', () => {
     await templates();
     await user.click(screen.getByRole('button', { name: 'At a weight' }));
     await user.type(screen.getByLabelText('End weight'), '72');
-    expect(screen.getByText('Your trend is 78.0 kg now')).toBeInTheDocument();
+    expect(screen.getByText(/^Your trend is 78\.0 kg now\. At 0\.5 kg a week, around /)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Hold' }));
     expect(screen.queryByLabelText('End weight')).toBeNull();

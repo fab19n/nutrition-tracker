@@ -6,6 +6,7 @@ import { createGoal } from '@/db/goals';
 import { DEMO_IDS } from '@/db/seed/demo';
 import { goalDraftFor } from '@/domain/goals';
 import { resetUiState, useUiStore } from '@/state/ui';
+import { END_WEIGHT_STATE } from './endWeightLink';
 import { SLOW, renderGoals } from './testRouter';
 
 const G = DEMO_IDS.goals;
@@ -59,6 +60,48 @@ describe('GoalDetailScreen (S42)', () => {
     useUiStore.getState().toast?.undo?.();
     expect(await within(header()).findByText('Saved', {}, SLOW)).toBeInTheDocument();
     expect(await db.goalPeriods.count()).toBe(1);
+  });
+
+  it('opens at the end weight when sent there to add one, and saves it', async () => {
+    const user = userEvent.setup();
+    const router = renderGoals('/more/goals');
+    await router.navigate('/more/goals/goal-cut', { state: END_WEIGHT_STATE });
+    const weight = await screen.findByLabelText('End weight', {}, SLOW);
+    expect(weight).toHaveFocus();
+    await user.type(weight, '75');
+    expect(screen.getByText('Your trend is 78.0 kg now. At 0.5 kg a week, around late Nov 2026')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await expect.poll(async () => (await db.goals.get('goal-cut'))?.endCondition, SLOW).toEqual({ weightKg: 75 });
+  });
+
+  it('opens at the end weight once: coming back later shows the goal as usual', async () => {
+    const user = userEvent.setup();
+    const router = renderGoals('/more/goals');
+    await router.navigate('/more/goals/goal-cut', { state: END_WEIGHT_STATE });
+    await screen.findByLabelText('End weight', {}, SLOW);
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    await router.navigate('/more/goals');
+    await router.navigate(-1);
+    expect(await screen.findByRole('button', { name: 'No end' }, SLOW)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
+  it('goes to a goal weight that is already set without marking anything as changed', async () => {
+    await db.goals.update('goal-cut', { endCondition: { weightKg: 75 } });
+    const router = renderGoals('/more/goals');
+    await router.navigate('/more/goals/goal-cut', { state: END_WEIGHT_STATE });
+    const weight = await screen.findByLabelText('End weight', {}, SLOW);
+    expect(weight).toHaveValue('75');
+    expect(weight).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
+  it('leaves an end date alone when sent to the end weight', async () => {
+    await db.goals.update('goal-cut', { endCondition: { date: '2026-12-01' } });
+    const router = renderGoals('/more/goals');
+    await router.navigate('/more/goals/goal-cut', { state: END_WEIGHT_STATE });
+    expect(await screen.findByLabelText('End date', {}, SLOW)).toHaveValue('2026-12-01');
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   });
 
   it('shows the goal in force with its history and a link to the target', async () => {

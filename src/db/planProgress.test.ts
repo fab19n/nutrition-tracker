@@ -87,6 +87,14 @@ describe('getPlanView', () => {
     expect(view?.progress.weight.startKg).toBeCloseTo(79.3, 0);
   });
 
+  it('carries the pace of a target change waiting for tomorrow', async () => {
+    const db = await open();
+    const view = (await getPlanView(db, { today: W.today }))!;
+    expect(view).not.toHaveProperty('pendingPaceKgPerWeek');
+    await db.goalVersions.put({ ...view.version, id: 'version-hold', effectiveFrom: '2026-10-31', paceKgPerWeek: 0, createdAt: '2026-10-30T04:00:00.000Z' });
+    expect(await getPlanView(db, { today: W.today })).toMatchObject({ paceKgPerWeek: 0.5, pendingPaceKgPerWeek: 0 });
+  });
+
   it('has no days to count on the first day, and says so without failing', async () => {
     const view = await getPlanView(await open({ startedOn: W.today }), { today: W.today });
     expect(view?.progress.daysIn).toBe(0);

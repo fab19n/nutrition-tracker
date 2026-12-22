@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays } from './day';
-import { CHECK_AGREE_KCAL, planProgress, type PlanDay, type PlanInput } from './plan';
+import { addDays, daysBetween } from './day';
+import { CHECK_AGREE_KCAL, GOAL_DATE_STALE_DAYS, planProgress, type PlanDay, type PlanInput } from './plan';
 import type { TrendPoint } from './trend';
 
 /** A Monday, so budget weeks line up with the 7-day blocks below. */
@@ -137,19 +137,82 @@ describe('weight against the plan', () => {
       expect(weight.end?.kgToGo).toBeCloseTo(4);
       expect(weight.end?.reached).toBe(false);
       expect(weight.end?.atPlanPace).toBe(addDays(START, 28 + 56)); // 4 kg at 0.5 a week
-      expect(weight.end?.atCurrentPace).toBe(addDays(START, 28 + 112)); // 4 kg at 0.25 a week
     });
 
-    it('gives no date at your pace while the trend is not moving that way', () => {
-      const { weight } = planProgress(input({ perWeek: 0, goal: { endCondition: { weightKg: 75 } } }));
-      expect(weight.end?.atPlanPace).toBeDefined();
-      expect(weight.end?.atCurrentPace).toBeUndefined();
+    const to75 = { endCondition: { weightKg: 75 } };
+    const yourPace = (over: Parameters<typeof input>[0]) => planProgress(input({ goal: to75, ...over })).weight.end?.atYourPace;
+    const span = (over: Parameters<typeof input>[0]) => {
+      const date = yourPace(over);
+      if (date?.kind !== 'range' || !date.to) throw new Error(`No range: ${JSON.stringify(date)}`);
+      return { from: daysBetween(addDays(START, 28), date.from), to: daysBetween(addDays(START, 28), date.to) };
+    };
+
+    it('puts your pace between two dates, with more room on the late side', () => {
+      // 80 − 0.5 × 4 = 78 now: 3 kg at 0.5 a week is 42 days.
+      const { from, to } = span({ perWeek: 0.5 });
+      expect(from).toBeGreaterThan(28);
+      expect(from).toBeLessThan(42);
+      expect(to).toBeGreaterThan(42);
+      expect(to).toBeLessThan(63);
+      expect(to - 42).toBeGreaterThan(42 - from);
+    });
+
+    it('widens with fewer weigh-ins and with jumpier ones', () => {
+      const daily = span({ perWeek: 0.5 });
+      const everyFifth = span({ perWeek: 0.5, trend: trendFalling(28, 0.5).filter((_, i) => i % 5 === 0 || i === 28) });
+      // Same trend, readings a kilo either side of it.
+      const jumpy = span({ perWeek: 0.5, trend: trendFalling(28, 0.5).map((p, i) => ({ ...p, kg: p.kg + (i % 2 === 0 ? 1 : -1) })) });
+      expect(everyFifth.to - everyFifth.from).toBeGreaterThan(daily.to - daily.from);
+      expect(jumpy.to - jumpy.from).toBeGreaterThan(daily.to - daily.from);
+    });
+
+    it('leaves the late side open when the slow end has no useful date', () => {
+      const date = yourPace({ perWeek: 0.1 });
+      expect(date).toMatchObject({ kind: 'range' });
+      expect(date).not.toHaveProperty('to');
+    });
+
+    it('gives no date while the trend is flat or moving away', () => {
+      expect(yourPace({ perWeek: 0 })).toEqual({ kind: 'away' });
+      expect(yourPace({ perWeek: -0.3 })).toEqual({ kind: 'away' });
+    });
+
+    it('says far when even the quick end is over two years off', () => {
+      expect(yourPace({ perWeek: 0.1, goal: { endCondition: { weightKg: 40 } } })).toEqual({ kind: 'far' });
+    });
+
+    it('waits for the weigh-ins the rest of the screen waits for', () => {
+      expect(yourPace({ count: 10, perWeek: 0.5 })).toEqual({ kind: 'early' });
+      const [first, last] = [trendFalling(28, 0.5)[0]!, trendFalling(28, 0.5)[28]!];
+      expect(yourPace({ perWeek: 0.5, trend: [first, last] })).toEqual({ kind: 'early' });
+    });
+
+    it('does not carry an old trend forward', () => {
+      const until = (ago: number) => yourPace({ count: 50, perWeek: 0.4, trend: trendFalling(50, 0.4).slice(0, 51 - ago) });
+      expect(until(GOAL_DATE_STALE_DAYS)).toMatchObject({ kind: 'range' });
+      expect(until(GOAL_DATE_STALE_DAYS + 1)).toEqual({ kind: 'stale' });
+    });
+
+    it('measures from the trend you already had when the goal just started', () => {
+      const before = (ago: number, trendKg: number): TrendPoint[] => [{ day: addDays(START, -ago), kg: trendKg, trendKg }];
+      const justSwitched = (trend: TrendPoint[]) => planProgress(input({ count: 0, goal: to75, trend })).weight;
+      expect(justSwitched(before(1, 78))).toMatchObject({ verdict: 'noData', end: { kgToGo: 3, reached: false, atPlanPace: addDays(START, 42), atYourPace: { kind: 'early' } } });
+      expect(justSwitched(before(GOAL_DATE_STALE_DAYS + 1, 78)).end?.atYourPace).toEqual({ kind: 'stale' });
+      expect(justSwitched(before(1, 74)).end).toMatchObject({ reached: true });
+      expect(justSwitched([]).end).toBeUndefined();
+    });
+
+    it('works towards a gain the same way', () => {
+      const bulk = { paceKgPerWeek: -0.25, days: daysFor(28, { paceKgPerWeek: -0.25 }), goal: { endCondition: { weightKg: 83 } } };
+      expect(yourPace({ ...bulk, perWeek: -0.25 })).toMatchObject({ kind: 'range' });
+      expect(yourPace({ ...bulk, perWeek: 0.25 })).toEqual({ kind: 'away' });
     });
 
     it('says reached once the trend is at or past the end weight', () => {
       const { weight } = planProgress(input({ perWeek: 0.5, goal: { endCondition: { weightKg: 78.5 } } }));
       expect(weight.end).toMatchObject({ reached: true, kgToGo: 0 });
       expect(weight.end?.atPlanPace).toBeUndefined();
+      expect(weight.end?.atYourPace).toBeUndefined();
     });
 
     it('has no end for a hold, which has no direction to finish in', () => {

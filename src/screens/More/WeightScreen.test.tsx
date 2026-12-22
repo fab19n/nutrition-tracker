@@ -25,6 +25,7 @@ function renderWeight() {
     [
       { path: '/more', element: <Probe name="More" /> },
       { path: '/more/weight', element: <WeightScreen /> },
+      { path: '/more/goals/:id', element: <Probe name="Goal" /> },
     ],
     { initialEntries: ['/more/weight'] },
   );
@@ -63,6 +64,24 @@ describe('WeightScreen (S16)', () => {
     renderWeight();
     await screen.findByText('77.8', { exact: false, selector: 'output' }, SLOW);
     await waitFor(() => expect(tile('Plan')).toHaveTextContent('Plan−0.25kg a week'));
+  });
+
+  it('offers a goal weight, and opens the goal at it', async () => {
+    const user = userEvent.setup();
+    const router = renderWeight();
+    await user.click(await screen.findByRole('button', { name: 'Add a goal weight' }, SLOW));
+    expect(await screen.findByText('Goal at /more/goals/goal-cut')).toBeInTheDocument();
+    expect(router.state.location.state).toEqual({ atEndWeight: true });
+  });
+
+  it('says how far the goal weight is and roughly when', async () => {
+    await db.goals.update('goal-cut', { endCondition: { weightKg: 75 } });
+    renderWeight();
+    expect(await screen.findByRole('heading', { name: 'Towards 75.0 kg' }, SLOW)).toBeInTheDocument();
+    expect(screen.getByText('3.0 kg to go')).toBeInTheDocument();
+    expect(screen.getByText(/^At your pace now: (roughly .+ to .+ 20\d\d|.+ at the earliest)$/)).toBeInTheDocument();
+    expect(screen.getByText(/^At your plan's pace: around late Nov 2026$/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change goal weight' })).toBeInTheDocument();
   });
 
   it('pre-fills the latest weigh-in and shows the trend, tiles and recent weigh-ins', async () => {

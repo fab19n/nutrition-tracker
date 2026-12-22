@@ -32,6 +32,14 @@ export const CHECK_AGREE_KCAL = 150;
 export const PLAN_WEEKS_SHOWN = 8;
 /** A projection needs the trend to be moving the right way by at least this much a week. */
 const MIN_PROJECTION_KG_PER_WEEK = 0.05;
+/** Readings scatter at least this much around their line, however tidy a short run looks (salt and water). */
+export const GOAL_DATE_SCATTER_KG = 0.4;
+/** Standard errors either side of the pace. With daily water swings the true date falls inside about 4 times in 5. */
+export const GOAL_DATE_SPREAD = 2;
+/** A last weigh-in older than this says nothing about your pace now. */
+export const GOAL_DATE_STALE_DAYS = 14;
+/** Past this a date says nothing useful. */
+export const GOAL_DATE_MAX_DAYS = 730;
 
 /** One logical day from the plan's start to yesterday, as the plan reads it. */
 export interface PlanDay {
@@ -74,6 +82,16 @@ export interface PlanPoint {
   kg: number;
 }
 
+/**
+ * When your own trend would reach the end weight.
+ * - early: too few weigh-ins since the plan began · stale: the last one is too old
+ * - away: the trend isn't moving that way · far: more than two years off, even at the quick end
+ * - range: between two days; no `to` when the slow end has no useful date
+ */
+export type PlanGoalDate =
+  | { kind: 'early' | 'stale' | 'away' | 'far' }
+  | { kind: 'range'; from: LogicalDay; to?: LogicalDay };
+
 export interface PlanGoalEnd {
   targetKg: number;
   /** 0 once reached. */
@@ -81,8 +99,8 @@ export interface PlanGoalEnd {
   reached: boolean;
   /** When the plan's own pace would get there. */
   atPlanPace?: LogicalDay;
-  /** When your trend of the last weeks would; missing while it isn't moving that way. */
-  atCurrentPace?: LogicalDay;
+  /** When your trend of the last weeks would; missing once reached. */
+  atYourPace?: PlanGoalDate;
 }
 
 export interface PlanWeight {
@@ -113,6 +131,79 @@ function daysToGo(kg: number, kgPerWeek: number): number {
   return Math.ceil((kg / kgPerWeek) * 7 - 1e-6);
 }
 
+/** The day `kg` is covered at `kgPerWeek` (both positive), counted from `today`. */
+export function dateAtPace(today: LogicalDay, kg: number, kgPerWeek: number): LogicalDay {
+  return addDays(today, daysToGo(kg, kgPerWeek));
+}
+
+/**
+ * The pace of these weigh-ins and how far off it could be, in kg a week (positive = losing). Read
+ * from the readings, not the smoothed trend: the trend starts at the first reading and lags, which
+ * understates the pace in the first weeks, and it hides the scatter. Few, bunched or jumpy
+ * weigh-ins give a wide margin.
+ */
+function readingsPace(points: readonly TrendPoint[]): { kgPerWeek: number; margin: number } | undefined {
+  const first = points[0];
+  if (!first || points.length < PLAN_MIN_WEIGH_INS) return undefined;
+  const xs = points.map((p) => daysBetween(first.day, p.day));
+  const mx = mean(xs);
+  const my = mean(points.map((p) => p.kg));
+  let sxx = 0;
+  let sxy = 0;
+  points.forEach((p, i) => {
+    const dx = (xs[i] ?? 0) - mx;
+    sxx += dx * dx;
+    sxy += dx * (p.kg - my);
+  });
+  if (sxx === 0) return undefined;
+  const slope = sxy / sxx;
+  const squares = points.reduce((sum, p, i) => sum + (p.kg - my - slope * ((xs[i] ?? 0) - mx)) ** 2, 0);
+  const scatter = Math.max(GOAL_DATE_SCATTER_KG, Math.sqrt(squares / (points.length - 2)));
+  return { kgPerWeek: -slope * 7, margin: ((GOAL_DATE_SPREAD * scatter) / Math.sqrt(sxx)) * 7 };
+}
+
+/**
+ * When `kgToGo` is covered, as a range. `trendPace` (the pace Your plan shows, positive = losing)
+ * decides whether you are heading there at all, so the date never contradicts it; the readings
+ * decide the range.
+ */
+function goalDate(ctx: { today: LogicalDay; lastWeighIn: LogicalDay; kgToGo: number; direction: 1 | -1; trendPace: number | undefined; early: boolean; points: readonly TrendPoint[] }): PlanGoalDate {
+  const { today, lastWeighIn, kgToGo, direction, trendPace, points } = ctx;
+  if (daysBetween(lastWeighIn, today) > GOAL_DATE_STALE_DAYS) return { kind: 'stale' };
+  const pace = readingsPace(points);
+  if (ctx.early || trendPace === undefined || !pace) return { kind: 'early' };
+  const quick = direction * pace.kgPerWeek + pace.margin;
+  if (direction * trendPace < MIN_PROJECTION_KG_PER_WEEK || quick < MIN_PROJECTION_KG_PER_WEEK) return { kind: 'away' };
+  const soonest = daysToGo(kgToGo, quick);
+  if (soonest > GOAL_DATE_MAX_DAYS) return { kind: 'far' };
+  const from = addDays(today, soonest);
+  const slow = direction * pace.kgPerWeek - pace.margin;
+  const latest = slow < MIN_PROJECTION_KG_PER_WEEK ? Infinity : daysToGo(kgToGo, slow);
+  return latest > GOAL_DATE_MAX_DAYS ? { kind: 'range', from } : { kind: 'range', from, to: addDays(today, latest) };
+}
+
+/** Where the trend stands against the goal's end weight; undefined without one, or for a hold. */
+function goalEnd(
+  input: PlanInput,
+  latest: TrendPoint,
+  paceNow: number,
+  yours: { trendPace: number | undefined; early: boolean; points: readonly TrendPoint[] },
+): PlanGoalEnd | undefined {
+  const targetKg = input.goal.endCondition?.weightKg;
+  if (targetKg === undefined || paceNow === 0) return undefined;
+  const { today } = input;
+  const direction = paceNow > 0 ? 1 : -1;
+  const kgToGo = direction * (latest.trendKg - targetKg);
+  if (kgToGo <= 0) return { targetKg, kgToGo: 0, reached: true };
+  return {
+    targetKg,
+    kgToGo,
+    reached: false,
+    atPlanPace: dateAtPace(today, kgToGo, Math.abs(paceNow)),
+    atYourPace: goalDate({ today, lastWeighIn: latest.day, kgToGo, direction, ...yours }),
+  };
+}
+
 function paceLookup(input: PlanInput): (day: LogicalDay) => number {
   const byDay = new Map(input.days.map((d) => [d.day, d.paceKgPerWeek]));
   return (day) => byDay.get(day) ?? input.paceKgPerWeek;
@@ -126,7 +217,12 @@ function planWeight(input: PlanInput, paceOn: (day: LogicalDay) => number): Plan
   const startKg = anchor?.trendKg ?? since[0]?.trendKg ?? input.fallbackStartKg;
   const latest = since.at(-1);
   const empty: PlanWeight = { verdict: 'noData', paceKgPerWeek: paceNow, weighInDays: since.length, trendDays: 0, actual: [], plan: [] };
-  if (startKg === undefined || !latest) return empty;
+  if (startKg === undefined || !latest) {
+    // Just switched to this goal: the trend from before it still says how far there is to go.
+    const known = trendOn(trend, today);
+    const end = known ? goalEnd(input, known, paceNow, { trendPace: undefined, early: true, points: [] }) : undefined;
+    return end ? { ...empty, end } : empty;
+  }
 
   const trendDays = daysBetween(start, latest.day);
   // The line the plan draws: each day's pace spread over its seven days.
@@ -158,17 +254,8 @@ function planWeight(input: PlanInput, paceOn: (day: LogicalDay) => number): Plan
   const weight: PlanWeight = { verdict, paceKgPerWeek: paceNow, startKg, nowKg: latest.trendKg, changeKg, expectedChangeKg, behindKg, weighInDays: since.length, trendDays, actual, plan };
   if (actualPaceKgPerWeek !== undefined) weight.actualPaceKgPerWeek = actualPaceKgPerWeek;
 
-  const targetKg = input.goal.endCondition?.weightKg;
-  if (targetKg !== undefined && direction !== 0) {
-    const kgToGo = direction === 1 ? latest.trendKg - targetKg : targetKg - latest.trendKg;
-    const end: PlanGoalEnd = { targetKg, kgToGo: Math.max(0, kgToGo), reached: kgToGo <= 0 };
-    if (!end.reached) {
-      end.atPlanPace = addDays(today, daysToGo(kgToGo, Math.abs(paceNow)));
-      const toward = actualPaceKgPerWeek === undefined ? 0 : direction * actualPaceKgPerWeek;
-      if (toward >= MIN_PROJECTION_KG_PER_WEEK) end.atCurrentPace = addDays(today, daysToGo(kgToGo, toward));
-    }
-    weight.end = end;
-  }
+  const end = goalEnd(input, latest, paceNow, { trendPace: actualPaceKgPerWeek, early: verdict === 'early', points: windowPoints });
+  if (end) weight.end = end;
   return weight;
 }
 

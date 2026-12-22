@@ -182,6 +182,9 @@ Pill 11px/600: Complete (accent-soft / accent-text), In progress (accent-soft / 
 ### C62 CompareCard
 `--card`, radius 24px, padding 14px 16px. Name as typed 16px/700 left, C40's fit badge right (none without a budget). What it was read as, macros and any note 13px `--muted`. "~430 kcal" 15px bold · "likely 340–520" 13px. Footer: "After this: 140 kcal left today" 13px left, **Log this** pill right. While estimating: "Estimating…"; when it can't be: the reason, no numbers.
 
+### C63 GoalDateCard
+`--card`, radius 20px, padding 14px 16px. Title 13px/700 ("Towards 75.0 kg"). Lines 14px: "3.0 kg to go" · "At your pace now: roughly mid-Dec 2026 to late Feb 2027" · "At your plan's pace: around late Nov 2026". Note 12px `--muted`. Small secondary button ("Change goal weight"). Without a goal weight: "When could you get there?", one line and **Add a goal weight**.
+
 ### C41 InsightCard
 `--card`, radius 20px, padding 14px 16px. Headline 16px/700, evidence 13px `--muted` with a `--accent-text` 600 link ("See 11 drinks"). "Try:" box `--accent-soft` / `--accent-text`, radius 12px, padding 8px 10px, 13px. Footer: meta 11px `--muted` ("Early read · based on 9 days") left; "Useful" `--card2` pill + "Not for me" text button right.
 
@@ -233,7 +236,7 @@ CheckInCard as specified. Options and consequence copy:
 Done → Today, banner clears, toast.
 
 ### S16 Weight
-Back + "Weight" → WeightEntry → trend card (range switch + chart + axis) → MetricTiles: Trend 77.9 kg · This week −0.4 kg · Plan −0.5 kg a week. Data: 78.6, 78.3, 78.5, 78.1, 78.2, 78.0, 79.0, 78.6, 78.2, 78.1, 77.9, 78.0, 77.7, 77.8.
+Back + "Weight" → WeightEntry → trend card (range switch + chart + axis) → MetricTiles: Trend 77.9 kg · This week −0.4 kg · Plan −0.5 kg a week → C63 GoalDateCard (losing or gaining goals without an end date; the same card is on Your plan). Data: 78.6, 78.3, 78.5, 78.1, 78.2, 78.0, 79.0, 78.6, 78.2, 78.1, 77.9, 78.0, 77.7, 77.8.
 
 ### S17 Budget breakdown (sheet)
 "This week's budget" → rows card: Weekly budget 12,600 (7 × 1,800) · Workouts added +0 · Eaten so far (Mon–Fri) 7,780 · Saved from finished days +650 · **Left this week 4,820** (18px) → explanation 13px `--muted` → **Plan a makan day** / "Change makan day" button → "One-off bonus today  + kcal" row.

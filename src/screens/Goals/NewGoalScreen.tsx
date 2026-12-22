@@ -151,7 +151,7 @@ function NewGoalForm({ defaults, template, onTemplate }: { defaults: NewGoalDefa
           }),
           macros: macrosNote(value.dailyKcal, value.proteinG),
           ...(template === 'festive' ? { range: rangeLine(value.dailyKcal, value.rangePct) } : {}),
-          ...(formEnd ? { end: endHint(formEnd) } : {}),
+          ...(formEnd ? { end: endHint(formEnd, { today, paceKgPerWeek: value.paceKgPerWeek }) } : {}),
         }}
         allowWeightEnd={value.paceKgPerWeek !== 0}
         endDateMin={addDays(today, 1)}
