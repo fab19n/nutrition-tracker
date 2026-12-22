@@ -32,6 +32,8 @@ import {
   upsertWeekPlan,
 } from '@/db/repo';
 import { dropUploadIn, queueTrashIn, queueUploadIn, undoTrashIn } from '@/db/driveQueue';
+import { restoreEstimateJobIn, syncEstimateJobIn } from '@/db/mealEstimates';
+import { catchUp } from '@/estimate/pending';
 import {
   potLinksOf,
   reconcilePotLinks,
@@ -306,9 +308,9 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
   const { meta } = draft;
   const settings = await loadSettings(db);
   const stamp = stampNow();
-  const items = draft.items.map(withOriginal);
+  let items = draft.items.map(withOriginal);
 
-  return db.transaction('rw', [db.meals, db.places, db.usuals, db.pots, db.driveJobs, db.driveMeta], async () => {
+  return db.transaction('rw', [db.meals, db.photos, db.places, db.usuals, db.pots, db.driveJobs, db.driveMeta, db.mealEstimates], async () => {
     let createdPlaceId: Id | undefined;
     const draftPlaceId = async (): Promise<Id | undefined> => {
       if (meta.placeId) return meta.placeId;
@@ -327,12 +329,16 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
       // The stored meal is spread, so its Drive pointer stays unless the photo changed. An old
       // meal-level pot link moves onto its item.
       const base = withItemLinks(editing);
+      // The meal got its estimate while this edit was open: it takes the place of the rough guess.
+      const estimated = catchUp(items, editing.items, draft.openedItems ?? items);
+      const staleName = estimated !== undefined && meta.name?.trim() === defaultMealName(draft.items);
+      items = estimated ?? items;
       const updated: MealLog = pointerAfter(editing, withoutUndefined({
         ...base,
         eatenAt: meta.eatenAt ?? editing.eatenAt,
         logicalDay: meta.eatenAt ? dayOf(meta.eatenAt, settings) : editing.logicalDay,
         slot: meta.slot ?? editing.slot,
-        name: meta.name?.trim() || editing.name,
+        name: (staleName ? undefined : meta.name?.trim()) || editing.name,
         items,
         // Saving an edited "typical one" makes it a real entry: timed, in your history, and kept by a later check-in.
         method: meta.method === 'guess' ? 'manual' : meta.method,
@@ -350,12 +356,25 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
       await db.meals.put(updated);
       // A stray job left by the undo drops itself when it runs (its meal no longer holds the photo).
       if (updated.photoId && updated.photoId !== editing.photoId) await queueUploadIn(db, updated);
+      const jobBefore = await syncEstimateJobIn(db, updated, settings.profile, draft.labelPhoto);
       const undo: Undo = async () => {
-        await db.transaction('rw', [db.meals, db.places, db.pots], async () => {
+        await db.transaction('rw', [db.meals, db.places, db.pots, db.mealEstimates], async () => {
           // A pot meal deleted since the edit has settled its pots already: bringing it back
           // would leave it holding servings its pots don't count as taken.
           if (potLinksOf(editing).length > 0 && !(await getMeal(db, editing.id))) return;
-          await db.meals.put(editing);
+          // An estimate that came in since the save stays: it was paid for, and it isn't what is undone.
+          const stored = await getMeal(db, editing.id);
+          // What this edit settled or took off wasn't part of that answer: it goes back to waiting.
+          const held = new Set(
+            editing.items.filter((item) => item.pendingEstimate && !updated.items.some((u) => u.id === item.id && u.pendingEstimate)).map((item) => item.id),
+          );
+          const asked = editing.items.map((item) => (held.has(item.id) ? { ...item, pendingEstimate: false } : item));
+          const late = (stored && catchUp(asked, stored.items, asked, updated.items))?.map((item) => (held.has(item.id) ? { ...item, pendingEstimate: true } : item));
+          if (late) {
+            const name = editing.name === defaultMealName(editing.items) ? defaultMealName(late) : editing.name;
+            await db.meals.put({ ...editing, items: late, name });
+          } else await db.meals.put(editing);
+          await restoreEstimateJobIn(db, editing.id, late && !late.some((item) => item.pendingEstimate) ? undefined : jobBefore);
           await revertPotChanges(db, settled.changes);
           await removeCreatedPlace();
         });
@@ -393,13 +412,15 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
     });
     await db.meals.put(meal);
     await queueUploadIn(db, meal);
+    await syncEstimateJobIn(db, meal, settings.profile, draft.labelPhoto);
     const learned = await learnFromMeal(db, meal);
     const undo: Undo = async () => {
-      await db.transaction('rw', [db.meals, db.places, db.usuals, db.driveJobs], async () => {
+      await db.transaction('rw', [db.meals, db.places, db.usuals, db.driveJobs, db.mealEstimates], async () => {
         // The photo may have reached Google Drive since the save: that file goes to Drive's trash.
         const stored = await getMeal(db, meal.id);
         const pointer = stored ? drivePointerOf(stored) : undefined;
         await db.meals.delete(meal.id);
+        await db.mealEstimates.delete(meal.id);
         if (meal.photoId) await dropUploadIn(db, meal.photoId);
         if (pointer) await queueTrashIn(db, pointer.fileId);
         if (learned.usual) await db.usuals.put(learned.usual);
@@ -418,22 +439,25 @@ async function saveMealIn(db: KiraMakanDb, draft: ReviewDraft): Promise<SavedMea
  * Drive file (the trash is cancelled, or undone if it already ran).
  */
 async function deleteMealIn(db: KiraMakanDb, id: Id): Promise<Undo> {
-  const removed = await db.transaction('rw', [db.meals, db.photos, db.pots, db.driveJobs], async () => {
+  const removed = await db.transaction('rw', [db.meals, db.photos, db.pots, db.driveJobs, db.mealEstimates], async () => {
     const meal = await getMeal(db, id);
     if (!meal) return undefined;
     const photo: PhotoRecord | undefined = meal.photoId ? await getPhoto(db, meal.photoId) : undefined;
     await db.meals.delete(id);
+    const estimateJob = await db.mealEstimates.get(id);
+    if (estimateJob) await db.mealEstimates.delete(id);
     if (photo) await db.photos.delete(photo.id);
     const returned = await returnMealToPots(db, meal);
     const removedJob = meal.photoId ? await dropUploadIn(db, meal.photoId) : undefined;
     const pointer = drivePointerOf(meal);
     if (pointer) await queueTrashIn(db, pointer.fileId);
-    return { meal, photo, returned, removedJob, pointer };
+    return { meal, photo, returned, removedJob, pointer, estimateJob };
   });
   if (!removed) return NO_UNDO;
   return async () => {
-    await db.transaction('rw', [db.meals, db.photos, db.pots, db.driveJobs], async () => {
+    await db.transaction('rw', [db.meals, db.photos, db.pots, db.driveJobs, db.mealEstimates], async () => {
       await db.meals.put(removed.meal);
+      if (removed.estimateJob) await db.mealEstimates.put(removed.estimateJob);
       if (removed.photo) await db.photos.put(removed.photo);
       for (const { potId, servings } of removed.returned) await takePotServings(db, potId, servings);
       if (removed.removedJob) await db.driveJobs.put(removed.removedJob);
@@ -450,7 +474,7 @@ async function deleteMealIn(db: KiraMakanDb, id: Id): Promise<Undo> {
  */
 async function duplicateMealIn(db: KiraMakanDb, id: Id, at?: Instant): Promise<MealLog | undefined> {
   const settings = await loadSettings(db);
-  return db.transaction('rw', [db.meals, db.pots], async () => {
+  return db.transaction('rw', [db.meals, db.photos, db.pots, db.mealEstimates], async () => {
     const stored = await getMeal(db, id);
     if (!stored) return undefined;
     const source = withItemLinks(stored);
@@ -482,6 +506,7 @@ async function duplicateMealIn(db: KiraMakanDb, id: Id, at?: Instant): Promise<M
       syncState: 'local',
     };
     await db.meals.put(copy);
+    await syncEstimateJobIn(db, copy, settings.profile);
     return copy;
   });
 }

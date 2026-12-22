@@ -6,6 +6,7 @@ import { byId, normaliseName } from '@/data/catalogue';
 import { MINUTES_PER_DAY, minutesIntoLogicalDay, weekdayIndex } from '@/domain/day';
 import { fmtDayLetter } from '@/domain/format';
 import { DEFAULT_MAX_WINDOW_HOURS, MEAL_SLOTS, eatingWindow, timingTag, type SlotBaselines } from '@/domain/timing';
+import { eatenQuantity } from '@/domain/meal';
 import type { Id, LogicalDay, MealLog, MealSlot, Place } from '@/domain/types';
 import { itemCategory, itemGroup, itemKcal, mealKcal } from './categories';
 import type { CategoryGroupId, EvidenceEntry, InsightContext, InsightDay } from './types';
@@ -93,7 +94,7 @@ export function recurringItems(meals: MealLog[], dayCount: number, places: Place
         entries: [],
       };
       if (item.catalogueId) row.catalogueId = item.catalogueId;
-      row.count += item.quantity;
+      row.count += eatenQuantity(item);
       row.kcal += kcal;
       row.entries.push({ mealId: meal.id, kcal, label: item.name });
       byKey.set(key, row);

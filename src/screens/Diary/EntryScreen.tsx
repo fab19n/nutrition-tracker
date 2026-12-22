@@ -19,12 +19,13 @@ import { deleteMeal, duplicateMeal } from '@/db/actions';
 import { findMatchingUsual, saveMealAsUsual, useMealLookup } from '@/db/diary';
 import { useDaySummary, usePlace, useProfile, useToday, useUsuals } from '@/db/hooks';
 import { DEFAULT_TZ } from '@/domain/day';
-import { fmtApprox, fmtDayShort, fmtRange, fmtRm, fmtTime, roundTo10 } from '@/domain/format';
-import { itemMacros, mealMacros, mealRange } from '@/domain/meal';
+import { fmtApprox, fmtDayShort, fmtMacros, fmtRange, fmtRm, fmtTime, roundTo10 } from '@/domain/format';
+import { hasMacros, itemMacros, mealMacros, mealRange } from '@/domain/meal';
 import type { Finished, LogMethod, MealLog } from '@/domain/types';
 import { useMealPhoto, type MealPhoto } from '@/drive/hooks';
 import { useUiStore, type ReviewMeta } from '@/state/ui';
 import { useInFlight } from '@/screens/inFlight';
+import { mealMacrosLabel } from '@/screens/Log/macros';
 import { DriveConnectSheet } from '@/screens/More/DriveConnectSheet';
 import { diaryDayPath, itemDetail, originalEstimateKcal } from './diaryModel';
 import styles from './Entry.module.css';
@@ -166,6 +167,7 @@ function EntryDetail({ meal, onDeleted }: EntryDetailProps) {
 
   const total = mealMacros(meal).kcal;
   const range = mealRange(meal);
+  const macros = mealMacrosLabel(meal);
   const original = originalEstimateKcal(meal);
   const tag = meal.isGuess ? undefined : summary?.tags[meal.id];
   const isUsual = usuals ? findMatchingUsual(usuals, meal) !== undefined : false;
@@ -175,6 +177,7 @@ function EntryDetail({ meal, onDeleted }: EntryDetailProps) {
       flow: 'edit',
       title: 'Edit entry',
       items: meal.items.map((item) => ({ ...item })),
+      openedItems: meal.items,
       meta: editDraftMeta(meal),
       backTo: PATHS.entry(meal.id),
     });
@@ -276,6 +279,7 @@ function EntryDetail({ meal, onDeleted }: EntryDetailProps) {
                     <SourceTag source={item.source} />
                   </div>
                   {detail ? <div className={styles.itemDetail}>{detail}</div> : null}
+                  {hasMacros(item) && !item.pendingEstimate ? <div className={styles.itemDetail}>{fmtMacros(itemMacros(item))}</div> : null}
                 </div>
                 <span className={styles.itemKcal}>
                   {/* A pending item's rough guess is in the total, so the row shows it too. */}
@@ -293,6 +297,7 @@ function EntryDetail({ meal, onDeleted }: EntryDetailProps) {
           </div>
           <div className={styles.totalRange}>likely {fmtRange(range)} kcal</div>
         </div>
+        {macros ? <p className={styles.totalMacros}>{macros}</p> : null}
       </Card>
       {original !== null ? (
         <p className={styles.history}>

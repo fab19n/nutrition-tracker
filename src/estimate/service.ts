@@ -6,16 +6,21 @@
  *   it couldn't read (unmatched words, a rough 'aiGuess' item, nothing at all) or for a photo,
  *   which can't be read offline.
  * - 'always': the AI first for every typed or photographed meal.
- * Whenever the AI can't run the local estimate answers, and `aiSkipped` says why. Offline with
- * nothing recognised, items come back flagged `pendingEstimate` ("Estimate will run when you're
- * back online") with a conservative guess so the day still adds up.
+ * Whenever the AI can't run the local estimate answers, and `aiSkipped` says why. What only the AI
+ * can read comes back flagged `pendingEstimate` ("Estimate will run when you're back online") with a
+ * conservative guess so the day still adds up; a saved meal's pending items are estimated later by
+ * ./pendingQueue.ts.
+ *
+ * Words about sharing ("for 2 people") never reach the AI as they are: ./sharing.ts takes them out,
+ * the AI estimates the whole dish, and the split goes on its items here.
  */
 import type { AiEstimateMode, MealItem } from '@/domain/types';
 import { candidateHints, placeHint, postEstimate, readEstimateUrl, type AiClientConfig } from './aiClient';
 import { throwIfAborted } from './abort';
 import { EstimateUnavailableError } from './errors';
 import { GUESS_NORMAL_INDEX, GUESS_UNCERTAINTY, PHOTO_GUESS_KCAL, guessMacrosFor, guessVariants } from './local/guess';
-import { estimateLocally } from './localEstimator';
+import { estimateLocally, readDish } from './localEstimator';
+import { applySharing, readSharing } from './sharing';
 import type { AiSkipReason, EstimateContext, EstimateOptions, EstimateRequest, EstimateResult, Estimator } from './types';
 
 export const DEFAULT_AI_MODE: AiEstimateMode = 'auto';
@@ -53,13 +58,16 @@ export function needsAi(req: EstimateRequest, local: EstimateResult): boolean {
   return local.items.length === 0 || local.unmatched.length > 0 || local.items.some((item) => item.source === 'aiGuess');
 }
 
+/** What a photo is called until the AI has seen it. */
+export const PHOTO_PLACEHOLDER_NAME = 'Meal from photo';
+
 /** A whole plate known only from its photo: one pending item until the AI can look at it. */
 function pendingPhotoItem(id: string): MealItem {
   const variants = guessVariants(guessMacrosFor(PHOTO_GUESS_KCAL));
   const normal = variants[GUESS_NORMAL_INDEX];
   return {
     id,
-    name: 'Meal from photo',
+    name: PHOTO_PLACEHOLDER_NAME,
     variants,
     selectedVariant: GUESS_NORMAL_INDEX,
     unitMacros: { ...(normal?.macros ?? guessMacrosFor(PHOTO_GUESS_KCAL)) },
@@ -72,14 +80,32 @@ function pendingPhotoItem(id: string): MealItem {
 
 /**
  * When the AI couldn't run and the local estimator recognised nothing, the guesses wait for
- * the AI (marked pendingEstimate). Partly recognised meals keep their local guesses as they are.
+ * the AI (marked pendingEstimate). Partly recognised meals keep their local guesses as they are,
+ * except when the phone was only `offline`: then the guesses among them wait too, and so does
+ * everything read from a photo's caption, because nobody has looked at the photo yet.
  */
-export function withPendingEstimates(result: EstimateResult, req: EstimateRequest, newId: () => string): EstimateResult {
-  if (result.items.some((item) => item.source !== 'aiGuess')) return result;
-  if (result.items.length > 0) {
-    return { ...result, items: result.items.map((item) => ({ ...item, pendingEstimate: true })) };
+export function withPendingEstimates(result: EstimateResult, req: EstimateRequest, newId: () => string, offline = false): EstimateResult {
+  if (result.items.length === 0) {
+    if (!hasPhoto(req)) return result;
+    const sharing = readSharing(req.caption ?? '');
+    const items = [pendingPhotoItem(newId())];
+    return { ...result, items: sharing ? applySharing(items, sharing) : items };
   }
-  return hasPhoto(req) ? { ...result, items: [pendingPhotoItem(newId())] } : result;
+  const recognised = result.items.some((item) => item.source !== 'aiGuess');
+  if (recognised && !offline) return result;
+  const waits = (item: MealItem): boolean => !recognised || hasPhoto(req) || item.source === 'aiGuess';
+  return { ...result, items: result.items.map((item) => (waits(item) ? { ...item, pendingEstimate: true } : item)) };
+}
+
+/** The request without its sharing words, and what to do with the items that come back. */
+function wholeDishes(req: EstimateRequest, ctx: EstimateContext): { sent: EstimateRequest; split: (items: MealItem[]) => MealItem[] } {
+  const words = req.text?.trim() ? req.text : req.caption;
+  const sharing = words ? readSharing(words) : undefined;
+  if (!sharing) return { sent: req, split: (items) => items };
+  const { text: _text, caption: _caption, ...rest } = req;
+  const sent: EstimateRequest = { ...rest };
+  if (sharing.aiText) sent[req.text?.trim() ? 'text' : 'caption'] = sharing.aiText;
+  return { sent, split: (items) => applySharing(items, sharing, { photo: hasPhoto(req), read: (dish) => readDish(dish, ctx) }) };
 }
 
 function skipped(result: EstimateResult, reason: AiSkipReason): EstimateResult {
@@ -108,17 +134,19 @@ function aiWithLocalFallback(url: string, mode: 'auto' | 'always', config: AiCli
       throwIfAborted(opts?.signal);
       const local = estimateLocally(req, ctx, newId);
       if (!hasInput(req) || (mode === 'auto' && !needsAi(req, local))) return skipped(local, 'notNeeded');
+      const { sent, split } = wholeDishes(req, ctx);
       try {
-        return await postEstimate(req, {
+        const result = await postEstimate(sent, {
           ...config,
           url,
           newId,
           ...(opts?.signal ? { signal: opts.signal } : {}),
           hints: { ...(ctx.place ? { place: placeHint(ctx.place) } : {}), candidates: candidateHints(local.items) },
         });
+        return { ...result, items: split(result.items) };
       } catch (error) {
         if (!(error instanceof EstimateUnavailableError)) throw error;
-        return skipped(withPendingEstimates(local, req, newId), error.reason);
+        return skipped(withPendingEstimates(local, req, newId, error.reason === 'offline'), error.reason);
       }
     },
   };

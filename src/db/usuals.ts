@@ -23,7 +23,7 @@ import { withoutPotLink } from '@/db/potLinks';
 import { deleteUsual, getMeal, getUsual, listMealsInRange, listUsuals, putUsual } from '@/db/repo';
 import { now } from '@/domain/clock';
 import { addDays } from '@/domain/day';
-import { mealMacros } from '@/domain/meal';
+import { mealMacros, sharedByOf } from '@/domain/meal';
 import { clipText } from '@/domain/text';
 import type { Id, LogicalDay, LogMethod, MealItem, MealLog, MealSlot, Usual } from '@/domain/types';
 
@@ -231,7 +231,7 @@ export interface UsualSuggestion {
 /** "roti-canai-dhal:-:1|teh-tarik:1:1": the same food, chips and amounts in any order. */
 function itemSignature(items: readonly MealItem[]): string {
   return items
-    .map((i) => `${i.catalogueId ?? normaliseName(i.name)}:${i.selectedVariant ?? '-'}:${i.quantity}`)
+    .map((i) => `${i.catalogueId ?? normaliseName(i.name)}:${i.selectedVariant ?? '-'}:${i.quantity}${sharedByOf(i) > 1 ? `/${sharedByOf(i)}` : ''}`)
     .sort()
     .join('|');
 }

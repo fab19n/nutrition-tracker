@@ -10,19 +10,23 @@ import { FinishedPicker } from '@/components/FinishedPicker/FinishedPicker';
 import { PhotoThumb } from '@/components/PhotoThumb/PhotoThumb';
 import { RangeTotal, type AfterThisInput } from '@/components/RangeTotal/RangeTotal';
 import { ReviewItemRow } from '@/components/ReviewItemRow/ReviewItemRow';
+import { SharedPicker } from '@/components/SharedPicker/SharedPicker';
 import { SubScreenHeader } from '@/components/TopBar/TopBar';
 import { Toggle } from '@/components/ui/Toggle';
-import { deleteMeal, rememberCorrection, saveMeal } from '@/db/actions';
+import { defaultMealName, deleteMeal, rememberCorrection, saveMeal } from '@/db/actions';
 import { db } from '@/db/db';
 import { useMealThumbUrl } from '@/db/diary';
 import { useMeal, useNow, usePersonalItems, useProfile, useToday, useUsuals, useWeekBudget } from '@/db/hooks';
 import { discardPhoto, findRepeatedCorrection, loadEstimateContext, saveUsualFromMeal, type RepeatedCorrection } from '@/db/logging';
 import { now } from '@/domain/clock';
+import { getPhoto } from '@/db/repo';
 import { fmtApprox, fmtInt, fmtKcal, fmtRange, roundTo10 } from '@/domain/format';
-import { itemMacros, itemsRange, mealMacros, selectVariant } from '@/domain/meal';
+import { itemMacros, itemsRange, mealMacros, selectVariant, setQuantity, setSharedBy, sharedByOf } from '@/domain/meal';
 import type { Id, LogicalDay, MealItem } from '@/domain/types';
 import { readEstimateUrl } from '@/estimate/aiClient';
+import { pendingRequest, withEstimated } from '@/estimate/pending';
 import { estimateMeal } from '@/estimate/service';
+import { readSharing } from '@/estimate/sharing';
 import type { EstimateRequest } from '@/estimate/types';
 import { useUiStore, type ReviewDraft } from '@/state/ui';
 import type { LogNavState } from './drafts';
@@ -31,6 +35,7 @@ import { addOnsFor } from './addOns';
 import { useOnline, useRecentPlaces } from './hooks';
 import { ItemSearchSheet } from './ItemSearchSheet';
 import { learnedItem } from './library';
+import { mealMacrosLabel } from './macros';
 import { MealContextChips } from './MealContextChips';
 import { mealDayOf, slotFor, timeSettings, type MealContext, type TimeId } from './mealTime';
 import { cleanPriceInput, parsePrice, priceText } from './price';
@@ -68,6 +73,11 @@ export function correctionMessage(c: RepeatedCorrection): string {
 export const ANSWER_FAILED_TOAST = "Couldn't update it with that answer. Try again, or swap the item.";
 /** A correction the estimator couldn't use: the item stays as it was. */
 export const CORRECT_FAILED_TOAST = "Couldn't update it with that correction. Try again, or swap the item.";
+
+/** Estimate now had no answer: the rough guess stays. */
+export const ESTIMATE_FAILED_TOAST = "Couldn't estimate it right now. Try again, or swap the item.";
+/** Estimate now has nothing to read: the photo is on another phone, or the meal is a copy without one. */
+export const NO_PHOTO_TOAST = "The photo isn't on this phone. Swap the item for a closer match.";
 
 /** An answered chip (or Skip) closes the item's open question (the amber ring goes). */
 function answered(item: MealItem): MealItem {
@@ -122,8 +132,10 @@ function Review({ draft }: { draft: ReviewDraft }) {
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [saving, setSaving] = useState(false);
   const [answeringId, setAnsweringId] = useState<Id | null>(null);
+  const [estimatingNow, setEstimatingNow] = useState(false);
   // A typed answer needs the AI: online, an endpoint, and AI estimates not turned off.
-  const canAnswer = online && profile?.aiEstimates !== 'off' && readEstimateUrl() !== undefined;
+  const hasAi = profile?.aiEstimates !== 'off' && readEstimateUrl() !== undefined;
+  const canAnswer = online && hasAi;
 
   // Leaving after a save (or Back) drops the draft, so a direct visit later lands on Today.
   const dropDraft = useRef(false);
@@ -163,6 +175,9 @@ function Review({ draft }: { draft: ReviewDraft }) {
 
   const totalKcal = mealMacros({ items, finished }).kcal;
   const range = itemsRange(items, finished);
+  const macros = mealMacrosLabel({ items, finished });
+  // The split everything has; none when the dishes differ.
+  const [sharedByAll, ...otherSplits] = new Set(items.map(sharedByOf));
 
   // The footer's "after this" line, for meals on today's logical day.
   let after: AfterThisInput | undefined;
@@ -276,7 +291,10 @@ function Review({ draft }: { draft: ReviewDraft }) {
       const latest = useUiStore.getState().reviewDraft;
       const at = latest?.items.findIndex((i) => i.id === item.id) ?? -1;
       if (!latest || at < 0) return; // removed while it was estimating
-      setReviewDraft({ ...latest, items: [...latest.items.slice(0, at), ...next, ...latest.items.slice(at + 1)] });
+      // Still the same dish on the table, so it stays split the same way.
+      const people = sharedByOf(latest.items[at] ?? item);
+      const shared = next.map((i) => (sharedByOf(i) > 1 ? i : setSharedBy(i, people)));
+      setReviewDraft({ ...latest, items: [...latest.items.slice(0, at), ...shared, ...latest.items.slice(at + 1)] });
     } catch {
       showToast(failed);
     } finally {
@@ -284,20 +302,92 @@ function Review({ draft }: { draft: ReviewDraft }) {
     }
   };
 
+  /**
+   * "Shared with my wife" says who ate it, not what it is: the split goes on the item, and what is
+   * left is for the estimator. "For 2 people" stays, because it's also a bigger dish.
+   */
+  const takeSharing = (item: MealItem, words: string): { item: MealItem; words: string; sized: boolean } => {
+    const sharing = readSharing(words);
+    const part = sharing?.parts[0];
+    if (!sharing || !part) return { item, words, sized: false };
+    const split = setSharedBy(item, part.people);
+    updateDraftItem(items.findIndex((i) => i.id === item.id), split);
+    const sized = part.kind === 'sized';
+    return { item: split, words: sized && sharing.text ? words : sharing.text, sized };
+  };
+
   const answerQuestion = (item: MealItem, answer: string) => {
     const question = item.question;
     if (!question) return;
-    void reestimate(item, (meta) => answerRequest(item, question, answer, meta), ANSWER_FAILED_TOAST);
+    const said = takeSharing(item, answer);
+    if (!said.words && !said.sized) {
+      updateDraftItem(items.findIndex((i) => i.id === item.id), answered(said.item));
+      return;
+    }
+    void reestimate(item, (meta) => answerRequest(item, question, said.words || answer, meta), ANSWER_FAILED_TOAST);
   };
 
-  const correctItem = (item: MealItem, correction: string) => {
-    void reestimate(item, (meta) => correctionRequest(item, correction, meta), CORRECT_FAILED_TOAST);
+  /** True when there was nothing to estimate again. */
+  const correctItem = (item: MealItem, correction: string): boolean => {
+    const { words } = takeSharing(item, correction);
+    if (!words) return true;
+    void reestimate(item, (meta) => correctionRequest(item, words, meta), CORRECT_FAILED_TOAST);
+    return false;
+  };
+
+  /** Asks the AI for everything still pending, as the queue would after a save. */
+  const estimateNow = async () => {
+    if (estimatingNow) return;
+    setEstimatingNow(true);
+    const asked = useUiStore.getState().reviewDraft ?? draft;
+    const waiting = new Set(asked.items.filter((item) => item.pendingEstimate).map((item) => item.id));
+    // Review may show another meal by the time the answer comes, or the items may be settled.
+    const stillAsked = (): ReviewDraft | undefined => {
+      const latest = useUiStore.getState().reviewDraft;
+      return latest?.items.some((item) => item.pendingEstimate && waiting.has(item.id)) ? latest : undefined;
+    };
+    const failed = (message: string) => {
+      if (stillAsked()) showToast(message);
+    };
+    try {
+      const { photoId, editingMealId, placeId } = asked.meta;
+      const [ctx, photo, job] = await Promise.all([
+        loadEstimateContext(db, placeId),
+        photoId ? getPhoto(db, photoId) : undefined,
+        editingMealId ? db.mealEstimates.get(editingMealId) : undefined,
+      ]);
+      const request = pendingRequest({ items: asked.items, ...asked.meta }, { photo: photo?.blob, label: asked.labelPhoto ?? job?.label });
+      if (!request) {
+        failed(NO_PHOTO_TOAST);
+        return;
+      }
+      const result = await estimateMeal(request, ctx, { mode: 'always' });
+      if (result.method !== 'ai' || result.items.length === 0) {
+        failed(ESTIMATE_FAILED_TOAST);
+        return;
+      }
+      const latest = stillAsked();
+      if (latest) {
+        const next = withEstimated(latest.items, result.items, asked.items);
+        // An entry called "Meal from photo" gets its real name, as the queue would give it.
+        const names = [latest.items, latest.items.filter((item) => item.pendingEstimate)].map(defaultMealName);
+        const name = latest.meta.name && names.includes(latest.meta.name) ? defaultMealName(next) : latest.meta.name;
+        setReviewDraft({ ...latest, items: next, meta: { ...latest.meta, ...(name ? { name } : {}) } });
+      }
+    } catch {
+      failed(ESTIMATE_FAILED_TOAST);
+    } finally {
+      setEstimatingNow(false);
+    }
   };
 
   const onPicked = (picked: MealItem[]) => {
     if (search?.mode === 'swap') {
       const latest = useUiStore.getState().reviewDraft ?? draft;
-      const next = [...latest.items.slice(0, search.index), ...picked, ...latest.items.slice(search.index + 1)];
+      // A closer match for the same dish, so it stays split the same way.
+      const people = sharedByOf(latest.items[search.index] ?? {});
+      const swapped = picked.map((item) => (sharedByOf(item) > 1 ? item : setSharedBy(item, people)));
+      const next = [...latest.items.slice(0, search.index), ...swapped, ...latest.items.slice(search.index + 1)];
       setReviewDraft({ ...latest, items: next });
     } else {
       for (const item of picked) addDraftItem(item);
@@ -338,7 +428,11 @@ function Review({ draft }: { draft: ReviewDraft }) {
             }}
             onRemove={() => removeDraftItem(index)}
             onSwap={() => setSearch({ mode: 'swap', index })}
-            pendingReason={online ? 'unavailable' : 'offline'}
+            pendingReason={!online && hasAi ? 'offline' : 'unavailable'}
+            onQuantity={(quantity) => updateDraftItem(index, setQuantity(item, quantity))}
+            onSharedBy={(people) => updateDraftItem(index, setSharedBy(item, people))}
+            {...(canAnswer ? { onEstimateNow: () => void estimateNow() } : {})}
+            estimating={estimatingNow}
             onSkip={() => updateDraftItem(index, answered(item))}
             {...(canAnswer
               ? { onAnswer: (answer: string) => answerQuestion(item, answer), onCorrect: (text: string) => correctItem(item, text) }
@@ -350,6 +444,18 @@ function Review({ draft }: { draft: ReviewDraft }) {
           onAdd={() => setSearch({ mode: 'add' })}
           right={<FinishedPicker value={finished} onChange={(f) => updateDraftMeta({ finished: f })} defaultExpanded={flow === 'photo'} />}
         />
+        {items.length > 1 ? (
+          <div className={styles.shareAll}>
+            <SharedPicker
+              name="this meal"
+              prompt="Shared the whole meal?"
+              sharedText="Whole meal shared by"
+              align="end"
+              value={otherSplits.length === 0 ? sharedByAll : undefined}
+              onChange={(people) => items.forEach((item, index) => updateDraftItem(index, setSharedBy(item, people)))}
+            />
+          </div>
+        ) : null}
 
         <div className={styles.row}>
           <label htmlFor={priceId} className={styles.rowLabel}>
@@ -414,6 +520,7 @@ function Review({ draft }: { draft: ReviewDraft }) {
       <RangeTotal
         totalKcalLabel={fmtKcal(roundTo10(totalKcal))}
         rangeLabel={fmtRange(range)}
+        {...(macros ? { macrosLabel: macros } : {})}
         actionLabel="Save"
         onAction={() => void save()}
         disabled={items.length === 0 || saving}

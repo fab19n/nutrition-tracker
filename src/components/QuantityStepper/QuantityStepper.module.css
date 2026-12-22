@@ -1,0 +1,36 @@
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.step {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--text);
+}
+
+/* A 44px hit area on the 32px button. */
+.step::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.amount {
+  min-width: 44px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}

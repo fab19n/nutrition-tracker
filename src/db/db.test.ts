@@ -36,10 +36,10 @@ beforeEach(() => {
 afterEach(() => db.delete());
 
 describe('database schema', () => {
-  it('is kira-makan version 4', () => {
+  it('is kira-makan version 5', () => {
     expect(singleton.name).toBe(DB_NAME);
     expect(DB_NAME).toBe('kira-makan');
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
   });
 
   it('keeps the 17 data tables of version 1 for export and import', () => {
@@ -85,8 +85,9 @@ describe('database schema', () => {
       driveMeta: 'id',
       cooks: 'id, updatedAt',
       cookPhotos: 'id, cookId, status',
+      mealEstimates: 'mealId',
     });
-    expect(db.tables).toHaveLength(24);
+    expect(db.tables).toHaveLength(25);
   });
 
   it('syncs every data table but photos, each keyed by one string field', async () => {
@@ -148,7 +149,7 @@ describe('database schema', () => {
     const upgraded = createDb(name, { capture: () => true });
     try {
       await upgraded.open();
-      expect(upgraded.verno).toBe(4);
+      expect(upgraded.verno).toBe(5);
       expect(await upgraded.weekPlans.toArray()).toEqual([{ weekStart: '2026-10-12', makanDay: '2026-10-17' }]);
       expect(await upgraded.weights.get('w1')).toMatchObject({ kg: 78.6 });
       expect(await upgraded.syncOutbox.count()).toBe(0);
@@ -176,7 +177,7 @@ describe('database schema', () => {
     const upgraded = createDb(name, { capture: () => true });
     try {
       await upgraded.open();
-      expect(upgraded.verno).toBe(4);
+      expect(upgraded.verno).toBe(5);
       expect(await upgraded.meals.get('m1')).toMatchObject({ photoId: 'p1' });
       expect(await upgraded.photos.count()).toBe(1);
       expect(await upgraded.syncMeta.get('sync')).toMatchObject({ lastSyncedAt: 5 });
@@ -205,7 +206,7 @@ describe('database schema', () => {
     const upgraded = createDb(name, { capture: () => true });
     try {
       await upgraded.open();
-      expect(upgraded.verno).toBe(4);
+      expect(upgraded.verno).toBe(5);
       expect(await upgraded.pots.get('pot1')).toEqual(pot);
       expect(await upgraded.meals.get('m1')).toMatchObject({ photoId: 'p1', fromPot: { potId: 'pot1', servings: 1 } });
       expect(await upgraded.photos.count()).toBe(1);

@@ -23,6 +23,7 @@ import type {
 } from '@/domain/types';
 import { createCaptureMiddleware } from './capture';
 import type { DriveJob, DriveMeta } from './driveTypes';
+import type { MealEstimateJob } from './mealEstimates';
 import type { OutboxEntry, RowRev, SyncMeta } from './syncTypes';
 
 export const DB_NAME = 'kira-makan';
@@ -112,6 +113,11 @@ export const COOK_STORES = {
   cookPhotos: 'id, cookId, status',
 } as const;
 
+/** Meals waiting for their AI estimate (./mealEstimates.ts): local only, like the stores above. */
+export const ESTIMATE_STORES = {
+  mealEstimates: 'mealId',
+} as const;
+
 export interface DbOptions {
   /** Record changes for sync. Off unless the app is deployed with Supabase. */
   capture?: () => boolean;
@@ -142,6 +148,7 @@ export class KiraMakanDb extends Dexie {
   declare driveMeta: Table<DriveMeta, 'drive'>;
   declare cooks: Table<CookDraft, Id>;
   declare cookPhotos: Table<CookPhoto, Id>;
+  declare mealEstimates: Table<MealEstimateJob, Id>;
 
   constructor(name: string = DB_NAME, options: DbOptions = {}) {
     super(name);
@@ -150,6 +157,7 @@ export class KiraMakanDb extends Dexie {
     this.version(2).stores(SYNC_STORES); // no upgrade function: existing rows are queued when the device links
     this.version(3).stores(DRIVE_STORES); // no upgrade function: existing photos are queued when the device connects
     this.version(4).stores(COOK_STORES); // new empty tables
+    this.version(5).stores(ESTIMATE_STORES); // a new empty table: older placeholders wait for Estimate now
   }
 }
 

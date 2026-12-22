@@ -183,6 +183,7 @@ describe('S10 Estimating', () => {
   });
 
   it('says the estimate runs once back online when the photo was taken offline', async () => {
+    vi.stubEnv('VITE_ESTIMATE_URL', 'https://estimate.test');
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const photoId = await storePhoto(db, new Blob(['jpeg'], { type: 'image/jpeg' }), new Blob(['jpg'], { type: 'image/jpeg' }));
     useUiStore.getState().setReviewDraft(photoDraft(photoId, '', context()));
@@ -191,6 +192,7 @@ describe('S10 Estimating', () => {
     expect(await screen.findByRole('heading', { name: 'Check your meal' })).toBeInTheDocument();
     expect(screen.getByText(PENDING_ESTIMATE_HINT)).toBeInTheDocument();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 });
 

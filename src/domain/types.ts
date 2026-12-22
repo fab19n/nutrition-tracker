@@ -357,6 +357,11 @@ export interface MealItem {
   unitMacros: Macros;
   /** e.g. 2 for "Ayam goreng ×2" in the plate builder. */
   quantity: number;
+  /**
+   * How many people shared this dish (2–10), you included; absent = all yours. `quantity` stays the
+   * whole dish, and every total counts your equal share (itemMacros).
+   */
+  sharedBy?: number;
   /** Relative uncertainty, e.g. 0.15. */
   uncertainty: number;
   source: SourceTag;

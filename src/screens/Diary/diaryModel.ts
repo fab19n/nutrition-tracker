@@ -20,7 +20,7 @@ import {
   weekStartOf,
 } from '@/domain/day';
 import { fmtClock, fmtDayLetter, fmtDayRange, fmtDayShort, fmtInt, fmtKg, fmtQuantity, fmtRange, fmtTime, fmtWeekday } from '@/domain/format';
-import { FINISHED_FACTOR, mealMacros } from '@/domain/meal';
+import { FINISHED_FACTOR, itemMacros, mealMacros, sharedByOf } from '@/domain/meal';
 import type { EatingWindow, TimingTagKind } from '@/domain/timing';
 import type { DayStatusKind, Instant, Intensity, LogicalDay, MealItem, MealLog, WorkoutType } from '@/domain/types';
 
@@ -323,16 +323,18 @@ export function originalEstimateKcal(meal: Pick<MealLog, 'items' | 'finished'>):
   if (!meal.items.some(itemChanged)) return null;
   const total = meal.items.reduce((sum, item) => {
     const o = item.original;
-    return sum + (o ? o.unitMacros.kcal * o.quantity : item.unitMacros.kcal * item.quantity);
+    // How a dish was shared isn't part of the estimate, so both figures count your share of it.
+    return sum + (o ? (o.unitMacros.kcal * o.quantity) / sharedByOf(item) : itemMacros(item).kcal);
   }, 0);
   return total * FINISHED_FACTOR[meal.finished];
 }
 
-/** "Normal", "Mamak big · ×2", "×2". */
+/** "Normal", "Mamak big · ×2", "×2", "×2 · shared by 2", "Shared by 2". */
 export function itemDetail(item: MealItem): string | undefined {
   const variant = item.selectedVariant !== undefined ? item.variants?.[item.selectedVariant]?.label : undefined;
   const quantity = item.quantity === 1 ? undefined : fmtQuantity(item.quantity);
-  const parts = [variant, quantity].filter((p): p is string => p !== undefined);
+  const people = sharedByOf(item);
+  const parts = [variant, quantity, people > 1 ? `${variant || quantity ? 'shared' : 'Shared'} by ${fmtInt(people)}` : undefined].filter((p): p is string => p !== undefined);
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 

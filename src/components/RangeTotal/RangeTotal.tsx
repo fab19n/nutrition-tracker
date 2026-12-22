@@ -10,6 +10,8 @@ export interface RangeTotalProps {
   totalKcalLabel: string;
   /** Likely range, e.g. "750–1,010" (fmtRange); shown as "likely 750–1,010". */
   rangeLabel: string;
+  /** Protein, carbs and fat (fmtMacros), under the range. */
+  macrosLabel?: string;
   actionLabel: 'Save' | 'Review' | 'Save meal';
   onAction: () => void;
   disabled?: boolean;
@@ -60,6 +62,7 @@ function useFooterSpace(enabled: boolean) {
 export function RangeTotal({
   totalKcalLabel,
   rangeLabel,
+  macrosLabel,
   actionLabel,
   onAction,
   disabled,
@@ -81,6 +84,7 @@ export function RangeTotal({
           {actionLabel}
         </Button>
       </div>
+      {macrosLabel ? <div className={styles.macros}>{macrosLabel}</div> : null}
       {after && effect ? (
         <>
           <div className={styles.bar} aria-hidden="true">

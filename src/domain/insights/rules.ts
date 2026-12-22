@@ -7,7 +7,7 @@ import { byId } from '@/data/catalogue';
 import { addDays, compareDays, daysBetween, minutesIntoLogicalDay, weekStartOf, weekdayIndex } from '@/domain/day';
 import { fmtClock, fmtDayRange, fmtInt, fmtKg, fmtKgRate, roundTo10 } from '@/domain/format';
 import { maintenanceWorking } from '@/domain/maintenance';
-import { mealMacros } from '@/domain/meal';
+import { eatenQuantity, mealMacros } from '@/domain/meal';
 import { paceOf } from '@/domain/targets';
 import { DEFAULT_MAX_WINDOW_HOURS, eatingWindow } from '@/domain/timing';
 import type { MealItem, MealLog, MealSlot } from '@/domain/types';
@@ -117,9 +117,9 @@ function itemLabel(item: MealItem): string {
 /** "Teh tarik 8 times, milo ais 3 times". */
 function topNames(items: MealItem[], limit = 2): string {
   const counts = new Map<string, number>();
-  for (const item of items) counts.set(displayName(item), (counts.get(displayName(item)) ?? 0) + item.quantity);
+  for (const item of items) counts.set(displayName(item), (counts.get(displayName(item)) ?? 0) + eatenQuantity(item));
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit);
-  return top.map(([name, n], i) => `${i === 0 ? name : lowerFirst(name)} ${plural(n, 'time')}`).join(', ');
+  return top.map(([name, n], i) => `${i === 0 ? name : lowerFirst(name)} ${plural(Math.max(1, Math.round(n)), 'time')}`).join(', ');
 }
 
 /** kcal saved by moving an item to the chip labelled `target` (0 when it's already lighter). */
@@ -128,7 +128,7 @@ function savingTo(item: MealItem, target: (label: string, index: number) => bool
   const index = variants.findIndex((v, i) => target(v.label.toLowerCase(), i));
   const lighter = variants[index];
   if (!lighter || item.selectedVariant === undefined || index >= item.selectedVariant) return 0;
-  return Math.max(0, (item.unitMacros.kcal - lighter.macros.kcal) * item.quantity);
+  return Math.max(0, (item.unitMacros.kcal - lighter.macros.kcal) * eatenQuantity(item));
 }
 
 function mealEntries(meals: MealLog[]): EvidenceEntry[] {

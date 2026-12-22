@@ -12,15 +12,7 @@ export const MAX_EXTRA_QUANTITY = 20;
  */
 const POT_RANGE_UNCERTAINTY = 0.15;
 
-/** The next half step up, never past `max` (which needn't be a half step: a pot can hold 1.3). */
-export function halfStepUp(value: number, max: number): number {
-  return Math.min(max, (Math.floor(value * 2 + 1e-6) + 1) / 2);
-}
-
-/** The next half step down, never below `min`. */
-export function halfStepDown(value: number, min = 0): number {
-  return Math.max(min, (Math.ceil(value * 2 - 1e-6) - 1) / 2);
-}
+export { halfStepDown, halfStepUp } from '@/domain/meal';
 
 /** "½", "1", "1½"; an odd amount (left by an edited meal) keeps its decimals. */
 export function amountText(n: number): string {

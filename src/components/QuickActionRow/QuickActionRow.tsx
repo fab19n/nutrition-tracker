@@ -15,8 +15,8 @@ export interface QuickActionRowProps {
 }
 
 /**
- * Photo · Plate · Usuals · Pot tiles in the Log sheet. Four columns; a fifth action
- * (barcode, later) adds a column instead of wrapping.
+ * Photo · Gallery · Plate · Usuals · Pot tiles in the Log sheet: at least four columns, and each
+ * action past that adds one instead of wrapping.
  * @design C17
  */
 export function QuickActionRow({ actions }: QuickActionRowProps) {

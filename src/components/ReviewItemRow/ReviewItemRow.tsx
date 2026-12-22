@@ -2,9 +2,11 @@ import { useId, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, CloudOff, MessageSquareText, Plus, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { PortionChips } from '@/components/PortionChips/PortionChips';
+import { QuantityStepper } from '@/components/QuantityStepper/QuantityStepper';
+import { SharedPicker } from '@/components/SharedPicker/SharedPicker';
 import { SourceTag } from '@/components/SourceTag/SourceTag';
-import { fmtInt, fmtQuantity, fmtRange } from '@/domain/format';
-import { itemRange } from '@/domain/meal';
+import { fmtInt, fmtMacros, fmtQuantity, fmtRange } from '@/domain/format';
+import { hasMacros, itemMacros, itemRange, portionGramsOf, sharedByOf } from '@/domain/meal';
 import type { MealItem } from '@/domain/types';
 import { ItemMenu, type ItemMenuAction } from './ItemMenu';
 import styles from './ReviewItemRow.module.css';
@@ -12,6 +14,8 @@ import styles from './ReviewItemRow.module.css';
 export const PENDING_ESTIMATE_HINT = "Estimate will run when you're back online";
 /** Online, but the estimator couldn't read it (no AI here, a timeout): nothing will re-run on its own. */
 export const ROUGH_GUESS_HINT = 'Rough guess for now. Swap it for a closer match.';
+/** The same, when the estimator can be asked from here. */
+export const ESTIMATE_NOW_HINT = 'Rough guess for now.';
 /** The prompt over the correction box (⋯ → Correct it). */
 export const CORRECT_PROMPT = 'What is it really, or what’s off?';
 
@@ -39,11 +43,22 @@ export interface ReviewItemRowProps {
   onSkip?: () => void;
   /** An answer is being estimated: the field and its buttons wait. */
   answering?: boolean;
-  /** Corrects the item in words ("it's soy chicken"): it is estimated again. No menu entry without it. */
-  onCorrect?: (correction: string) => void;
+  /**
+   * Corrects the item in words ("it's soy chicken"): it is estimated again. True when that was all
+   * there was to do ("shared with my wife"), which closes the box. No menu entry without it.
+   */
+  onCorrect?: (correction: string) => boolean | void;
   /** Extras for this dish not yet on the meal ("Chilli paste"), one pill each; tapping adds it as its own item. */
   addOns?: readonly { id: string; name: string }[];
   onAddOn?: (id: string) => void;
+  /** Shows − ×1 + (not while the item is pending: the estimate sets the amount). */
+  onQuantity?: (quantity: number) => void;
+  /** Shows "Shared?": how many people the dish was split between, you included. */
+  onSharedBy?: (people: number) => void;
+  /** Pending: asks the estimator from here. */
+  onEstimateNow?: () => void;
+  /** Estimate now is running. */
+  estimating?: boolean;
 }
 
 /**
@@ -68,6 +83,10 @@ export function ReviewItemRow({
   onCorrect,
   addOns = [],
   onAddOn,
+  onQuantity,
+  onSharedBy,
+  onEstimateNow,
+  estimating = false,
 }: ReviewItemRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -76,7 +95,12 @@ export function ReviewItemRow({
   const questionId = useId();
   const correctId = useId();
   const variants = item.variants ?? [];
-  const name = item.quantity !== 1 ? `${item.name} ${fmtQuantity(item.quantity)}` : item.name;
+  const steps = onQuantity !== undefined && !pending;
+  // The stepper says the amount itself.
+  const name = item.quantity !== 1 && !steps ? `${item.name} ${fmtQuantity(item.quantity)}` : item.name;
+  const grams = portionGramsOf(item);
+  // Read from words while the photo waits: worth showing. A placeholder's number says nothing.
+  const pendingKcal = pending && item.source !== 'aiGuess';
   const needsAttention = !pending && (!!question || item.source === 'aiGuess');
 
   const actions: ItemMenuAction[] = [];
@@ -108,8 +132,8 @@ export function ReviewItemRow({
         <span className={styles.end}>
           {pending ? (
             <span className={styles.kcalPending}>
-              <span aria-hidden="true">—</span>
-              <span className="sr-only">Estimate pending</span>
+              {pendingKcal ? kcalLabel : <span aria-hidden="true">—</span>}
+              <span className="sr-only">{pendingKcal ? ', estimate pending' : 'Estimate pending'}</span>
             </span>
           ) : uncertain ? (
             <span className={styles.kcalUncertain}>
@@ -122,12 +146,18 @@ export function ReviewItemRow({
         </span>
       </div>
 
-      {item.portionGrams && !pending ? <p className={styles.portion}>Looks like about {fmtInt(item.portionGrams)} g</p> : null}
+      {grams && !pending ? <p className={styles.portion}>Looks like about {fmtInt(grams)} g</p> : null}
+      {!pending && hasMacros(item) ? <p className={styles.portion}>{fmtMacros(itemMacros(item))}</p> : null}
 
       {pending ? (
         <p className={styles.note}>
           {pendingReason === 'offline' ? <CloudOff size={14} strokeWidth={2} aria-hidden="true" className={styles.noteIcon} /> : null}
-          {pendingReason === 'offline' ? PENDING_ESTIMATE_HINT : ROUGH_GUESS_HINT}
+          {pendingReason === 'offline' ? PENDING_ESTIMATE_HINT : onEstimateNow ? ESTIMATE_NOW_HINT : ROUGH_GUESS_HINT}
+          {onEstimateNow ? (
+            <button type="button" className={styles.update} onClick={onEstimateNow} disabled={estimating} aria-label={estimating ? `Estimating ${item.name}` : `Estimate ${item.name} now`}>
+              {estimating ? 'Estimating…' : 'Estimate now'}
+            </button>
+          ) : null}
         </p>
       ) : null}
 
@@ -140,7 +170,10 @@ export function ReviewItemRow({
             className={styles.answer}
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
-              if (correction.trim() && !answering) onCorrect(correction.trim());
+              if (correction.trim() && !answering && onCorrect(correction.trim()) === true) {
+                setCorrecting(false);
+                setCorrection('');
+              }
             }}
           >
             <input
@@ -211,6 +244,13 @@ export function ReviewItemRow({
             selectedIndex={item.selectedVariant ?? -1}
             onSelect={(i) => onSelectVariant?.(i)}
           />
+        </div>
+      ) : null}
+
+      {steps || onSharedBy ? (
+        <div className={styles.amount}>
+          {steps && onQuantity ? <QuantityStepper name={item.name} value={item.quantity} onChange={onQuantity} /> : null}
+          {onSharedBy ? <SharedPicker name={item.name} value={sharedByOf(item)} onChange={onSharedBy} /> : null}
         </div>
       ) : null}
 

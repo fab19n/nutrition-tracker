@@ -507,4 +507,16 @@ describe('S09 Log sheet', () => {
     expect(await screen.findByRole('heading', { name: 'Check your meal' })).toBeInTheDocument();
     expect(drive.renewals).toHaveLength(1);
   });
+
+  it('takes a photo you already have from Gallery, without forcing the camera', async () => {
+    const user = userEvent.setup();
+    renderLogRoutes('/?sheet=log');
+    expect(await screen.findByRole('button', { name: 'Gallery' })).toBeInTheDocument();
+    const picker = screen.getByLabelText('Photo of your meal from the gallery');
+    expect(picker).not.toHaveAttribute('capture');
+    expect(screen.getByLabelText('Photo of your meal')).toHaveAttribute('capture', 'environment');
+    await user.upload(picker, new File(['jpeg'], 'lunch.jpg', { type: 'image/jpeg' }));
+    expect(await screen.findByRole('dialog', { name: 'Add a photo' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Photo of the nutrition label from the gallery')).not.toHaveAttribute('capture');
+  });
 });

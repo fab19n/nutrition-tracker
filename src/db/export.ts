@@ -1,7 +1,7 @@
 import { SCHEMA_V1, TABLE_NAMES, type KiraMakanDb, type PhotoRecord, type TableName, type TableRows } from '@/db/db';
 import { now } from '@/domain/clock';
 import { DEFAULT_TZ, zonedParts } from '@/domain/day';
-import { FINISHED_FACTOR, itemMacros, mealMacros, scaleMacros } from '@/domain/meal';
+import { FINISHED_FACTOR, itemMacros, mealMacros, scaleMacros, sharedByOf } from '@/domain/meal';
 import type { Instant, LogicalDay, MealItem, ThemePreference } from '@/domain/types';
 
 /**
@@ -569,10 +569,11 @@ export async function exportCsv(db: KiraMakanDb): Promise<CsvFile[]> {
   );
 
   const itemsCsv = toCsv(
-    ['meal_id', 'logical_day', 'item_id', 'name', 'catalogue_id', 'portion', 'quantity', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'uncertainty', 'source', 'edited', 'original_kcal'],
+    ['meal_id', 'logical_day', 'item_id', 'name', 'catalogue_id', 'portion', 'quantity', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'uncertainty', 'source', 'edited', 'original_kcal', 'shared_by'],
     meals.flatMap((meal) =>
       meal.items.map((item) => {
-        // As eaten: a meal finished "half" counts half of each item, so the rows add up to the meal's row.
+        // As eaten: a meal finished "half" counts half of each item and a shared dish your share, so the
+        // rows add up to the meal's row. original_kcal is the whole dish as first estimated.
         const t = scaleMacros(itemMacros(item), FINISHED_FACTOR[meal.finished]);
         const original = item.original ? Math.round(item.original.unitMacros.kcal * item.original.quantity) : undefined;
         return [
@@ -591,6 +592,7 @@ export async function exportCsv(db: KiraMakanDb): Promise<CsvFile[]> {
           item.source,
           item.edited ?? false,
           original,
+          sharedByOf(item),
         ];
       }),
     ),

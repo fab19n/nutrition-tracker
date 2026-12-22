@@ -33,6 +33,13 @@
   color: var(--muted);
 }
 
+/* Under the finished picker, on the same edge. */
+.shareAll {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 8px 6px;
+}
+
 /* Price and "Also save as a Usual" rows */
 .row {
   display: flex;

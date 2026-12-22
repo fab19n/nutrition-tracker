@@ -4,6 +4,7 @@
  * from its name, the question and the answer, and the new items take its place.
  */
 import { fmtQuantity } from '@/domain/format';
+import { portionGramsOf } from '@/domain/meal';
 import type { MealItem } from '@/domain/types';
 import type { EstimateRequest, EstimateResult } from '@/estimate/types';
 import type { ReviewDraft } from '@/state/ui';
@@ -29,7 +30,8 @@ export function answerRequest(item: MealItem, question: string, answer: string, 
  */
 export function correctionText(item: MealItem, correction: string): string {
   const quantity = item.quantity !== 1 ? ` ${fmtQuantity(item.quantity)}` : '';
-  const grams = item.portionGrams ? `, looks like about ${item.portionGrams} g` : '';
+  const seen = portionGramsOf(item);
+  const grams = seen ? `, looks like about ${Math.round(seen)} g` : '';
   return `${item.name}${quantity}${grams}. Correction: ${correction.trim()}. This one item only, as corrected; same amount unless the correction says otherwise.`;
 }
 

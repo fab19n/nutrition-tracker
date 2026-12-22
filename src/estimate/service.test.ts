@@ -197,11 +197,19 @@ describe("mode 'auto' (the default)", () => {
     expect(result.items.map((i) => [i.name, i.source, i.pendingEstimate])).toEqual([['Durian crepe', 'aiGuess', true]]);
   });
 
-  it('keeps local guesses as they are when part of the meal matched', async () => {
+  it('offline, only the part nothing recognised waits', async () => {
     const estimator = getEstimator({ url: URL, isOnline: () => false });
     const result = await estimator.estimate({ text: 'teh tarik, durian crepe' }, { personal: [] });
     expect(result.aiSkipped).toBe('offline');
-    expect(result.items.some((i) => i.pendingEstimate)).toBe(false);
+    expect(result.items.map((i) => [i.name, i.pendingEstimate])).toEqual([['Teh tarik', undefined], ['Durian crepe', true]]);
+  });
+
+  it('offline, what a photo’s caption names waits too: nobody has seen the photo', async () => {
+    const estimator = getEstimator({ url: URL, isOnline: () => false });
+    const result = await estimator.estimate({ photo: new Blob(['jpeg']), caption: 'teh tarik' }, { personal: [] });
+    expect(result.items.map((i) => [i.name, i.pendingEstimate])).toEqual([['Teh tarik', true]]);
+    const shared = await estimator.estimate({ photo: new Blob(['jpeg']), caption: 'share 2 orang' }, { personal: [] });
+    expect(shared.items.map((i) => [i.name, i.pendingEstimate, i.sharedBy])).toEqual([['Meal from photo', true, 2]]);
   });
 
   it('always sends a nutrition label photo, even on its own', async () => {

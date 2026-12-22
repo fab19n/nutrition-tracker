@@ -29,6 +29,7 @@ import {
   RICE,
   defaultSelection,
   gridDishIds,
+  keepAdjustments,
   groupDishes,
   plateItems,
   selectionFromItems,
@@ -97,7 +98,7 @@ export default function PlateScreen() {
   const [searching, setSearching] = useState(false);
 
   const ids = gridDishIds(place, selection);
-  const items = plateItems(selection, ids);
+  const items = keepAdjustments(plateItems(selection, ids), restored?.items ?? []);
   const total = mealMacros({ items, finished: 'all' }).kcal;
   const range = itemsRange(items);
   const often = new Set(history?.often ?? []);
@@ -114,7 +115,7 @@ export default function PlateScreen() {
   // on a plate that was already logged (Review's Back brings the plate back). A double tap on
   // Review can't stack two Reviews either.
   const review = () => {
-    setReviewDraft(plateDraft(plateItems(selection, ids, newItemId), meal, parsePrice(price)));
+    setReviewDraft(plateDraft(keepAdjustments(plateItems(selection, ids, newItemId), restored?.items ?? []), meal, parsePrice(price)));
     navigate(PATHS.review, { replace: true });
   };
 

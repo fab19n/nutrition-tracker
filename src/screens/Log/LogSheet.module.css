@@ -181,6 +181,7 @@
 
 .tool,
 .labelChip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -191,6 +192,13 @@
   box-shadow: var(--shadow);
   font-size: 13px;
   font-weight: 600;
+}
+
+/* Keep a 44px hit area on the small pill. */
+.tool::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 
 .tool:disabled {

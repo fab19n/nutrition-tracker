@@ -149,7 +149,7 @@ Row: label 13px, "9 of 14 days" `--muted` right; 6px `--line` track with `--acce
 Card 20px radius, padding 14px 16px, min-height 88px. Text 17px/1.4; placeholder "nasi lemak ayam goreng, teh o ais" in `--muted`. Footer row: hint 12px `--muted` ("Type it like a message" → "Matches from your library · no AI yet" while typing); right: 40px circle secondary button (`--card2`) + "Estimate" pill button 40px tall (`--card2`/`--muted` when empty, `--accent`/`--on-accent` when text present).
 
 ### C17 QuickActionRow
-4-column grid, gap 8px: `--card` tiles radius 16px, padding 12px 6px, 20px glyph over 12px/600 label: Photo · Plate · Usuals · Pot. Leave room for a 5th (barcode) later.
+4-column grid, gap 8px: `--card` tiles radius 16px, padding 12px 6px, 20px glyph over 12px/600 label: Photo · Gallery · Plate · Usuals · Pot (five columns). Leave room for a 5th (barcode) later.
 
 ### C18 PlaceChip
 `--accent` pill with pin glyph "⌖" when auto-selected/chosen ("⌖ Nasi kandar near home · Nearby"). Secondary context chips (TimeChip C19 "Now", MealSlotChip C20 "Dinner") are `--card` pills 13px, padding 7px 12px.

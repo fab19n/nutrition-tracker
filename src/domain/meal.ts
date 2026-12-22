@@ -16,9 +16,35 @@ export function scaleMacros(m: Macros, factor: number): Macros {
   };
 }
 
-/** unitMacros × quantity. */
+/** The most people a dish can be split between. */
+export const MAX_SHARED_BY = 10;
+
+/** People who shared the item, you included: a whole number from 1 to 10 (anything else stored reads as 1). */
+export function sharedByOf(item: Pick<MealItem, 'sharedBy'>): number {
+  const n = item.sharedBy;
+  return n !== undefined && Number.isInteger(n) && n >= 1 && n <= MAX_SHARED_BY ? n : 1;
+}
+
+/** How many units you ate: the quantity, divided between the people who shared it. */
+export function eatenQuantity(item: Pick<MealItem, 'quantity' | 'sharedBy'>): number {
+  return item.quantity / sharedByOf(item);
+}
+
+/** unitMacros × quantity ÷ people who shared it: your share. */
 export function itemMacros(item: MealItem): Macros {
-  return scaleMacros(item.unitMacros, item.quantity);
+  return scaleMacros(item.unitMacros, eatenQuantity(item));
+}
+
+/** Plain tea or water: near enough nothing, so all-zero macros are true. */
+const KCAL_WITHOUT_MACROS = 10;
+
+/**
+ * Whether the item says anything about protein, carbs and fat. "Enter kcal yourself" stores only
+ * kcal, and its zeros mean "not known", not "none".
+ */
+export function hasMacros(item: Pick<MealItem, 'unitMacros'>): boolean {
+  const { kcal, proteinG, carbsG, fatG } = item.unitMacros;
+  return kcal <= KCAL_WITHOUT_MACROS || proteinG > 0 || carbsG > 0 || fatG > 0;
 }
 
 export function sumMacros(list: Macros[]): Macros {
@@ -39,7 +65,7 @@ export function mealMacros(meal: Pick<MealLog, 'items' | 'finished'>): Macros {
 }
 
 function rawRange(item: MealItem): KcalRange {
-  const kcal = item.unitMacros.kcal * item.quantity;
+  const kcal = itemMacros(item).kcal;
   return {
     low: Math.max(0, kcal * (1 - item.uncertainty)),
     high: kcal * (1 + item.uncertainty),
@@ -113,6 +139,31 @@ export function selectVariant(item: MealItem, index: number): MealItem {
 export function setQuantity(item: MealItem, quantity: number): MealItem {
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity === item.quantity) return item;
   return withCorrection(item, { quantity });
+}
+
+/** Splits the item between people, you included. 1 is all yours; anything out of range is ignored. */
+export function setSharedBy(item: MealItem, people: number): MealItem {
+  if (!Number.isInteger(people) || people < 1 || people > MAX_SHARED_BY || people === sharedByOf(item)) return item;
+  if (people > 1) return { ...item, sharedBy: people };
+  const { sharedBy: _sharedBy, ...rest } = item;
+  return rest;
+}
+
+/** The weight the AI judged, moved with the amount since: "×2" of a 130 g piece is 260 g. */
+export function portionGramsOf(item: MealItem): number | undefined {
+  if (!item.portionGrams) return undefined;
+  const judged = item.original?.quantity ?? item.quantity;
+  return judged > 0 ? (item.portionGrams * item.quantity) / judged : item.portionGrams;
+}
+
+/** The next half step up, never past `max` (which needn't be a half step: a pot can hold 1.3). */
+export function halfStepUp(value: number, max: number): number {
+  return Math.min(max, (Math.floor(value * 2 + 1e-6) + 1) / 2);
+}
+
+/** The next half step down, never below `min`. */
+export function halfStepDown(value: number, min = 0): number {
+  return Math.max(min, (Math.ceil(value * 2 - 1e-6) - 1) / 2);
 }
 
 function newId(): string {

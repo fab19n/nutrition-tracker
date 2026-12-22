@@ -3,7 +3,7 @@
  * Negative numbers use the true minus sign (U+2212) and ranges use an en dash (U+2013).
  */
 import { DEFAULT_TZ, MINUTES_PER_DAY, dayParts, daysBetween, logicalDayOf, weekdayIndex, zonedParts } from './day';
-import type { Instant, KcalRange, LogicalDay } from './types';
+import type { Instant, KcalRange, LogicalDay, Macros } from './types';
 
 const MINUS = '−';
 const EN_DASH = '–';
@@ -73,6 +73,11 @@ export function fmtRange(range: KcalRange): string {
 /** 42 → '42g'. */
 export function fmtGrams(n: number): string {
   return `${fmtInt(n)}g`;
+}
+
+/** "12g protein · 40g carbs · 8g fat". */
+export function fmtMacros(m: Pick<Macros, 'proteinG' | 'carbsG' | 'fatG'>): string {
+  return `${fmtGrams(m.proteinG)} protein · ${fmtGrams(m.carbsG)} carbs · ${fmtGrams(m.fatG)} fat`;
 }
 
 function fmtOneDecimal(n: number, signed: boolean): string {

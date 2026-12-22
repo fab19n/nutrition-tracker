@@ -6,7 +6,7 @@
 import type { DishCount } from '@/components/DishTile/DishTile';
 import { byId, trayDishes, type PlateGroup } from '@/data/catalogue';
 import type { PlateHistory } from '@/db/logging';
-import { itemFromCatalogue } from '@/domain/meal';
+import { itemFromCatalogue, setSharedBy, sharedByOf } from '@/domain/meal';
 import type { CatalogueItem, MealItem, Place } from '@/domain/types';
 
 export const RICE_ID = 'rice-economy';
@@ -57,6 +57,20 @@ export function selectionFromItems(items: readonly MealItem[], place?: Place): P
     counts,
     extras: [],
   };
+}
+
+/**
+ * A plate rebuilt after a trip to Review keeps the amounts and splits set there, on every dish whose
+ * tile still says the same count (tiles only know 1 and 2).
+ */
+export function keepAdjustments(items: readonly MealItem[], before: readonly MealItem[]): MealItem[] {
+  return items.map((item) => {
+    const [was, ...more] = before.filter((b) => b.catalogueId === item.catalogueId);
+    if (!was || more.length > 0) return item;
+    const hasTile = item.catalogueId !== RICE_ID && item.catalogueId !== KUAH_ID;
+    const amount = !hasTile || toCount(was.quantity) === item.quantity ? { ...item, quantity: was.quantity } : item;
+    return setSharedBy(amount, sharedByOf(was));
+  });
 }
 
 export function emptySelection(place?: Place): PlateSelection {

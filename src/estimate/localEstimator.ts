@@ -5,6 +5,7 @@
  * with a wide range. Words that aren't food come back in `unmatched` without an item.
  * Synchronous and total: odd input gives an empty result, never an error.
  */
+import type { MealItem } from '@/domain/types';
 import { byId } from '@/data/catalogue';
 import { throwIfAborted } from './abort';
 import { attach } from './local/attach';
@@ -15,6 +16,7 @@ import { pickQuestions } from './local/questions';
 import { countFamilies, pickCandidate } from './local/resolve';
 import { resolveUnknown, scanSegment, type Part, type ScanEnv } from './local/scan';
 import { PUNCTUATED_TERM_INDEX, applicablePersonal, joinNamedPieces, personalTermIndex, punctuatedPersonalIndex } from './local/terms';
+import { applySharing, readSharing } from './sharing';
 import type { EstimateContext, EstimateRequest, EstimateResult, Estimator } from './types';
 
 export interface LocalEstimatorOptions {
@@ -44,10 +46,23 @@ function unmatchedPhrases(parts: readonly Part[], tokens: readonly string[]): st
   return parts.flatMap((part) => (part.type === 'unmatched' ? [tokens.slice(part.start, part.end).join(' ')] : []));
 }
 
+/** The items a few words name, to find a shared dish under whatever name it was estimated. */
+export function readDish(words: string, ctx: EstimateContext): MealItem[] {
+  return readMeal(words, ctx, defaultNewId).items;
+}
+
 export function estimateLocally(req: EstimateRequest, ctx: EstimateContext, newId: () => string = defaultNewId): EstimateResult {
+  const text = requestText(req);
+  const sharing = readSharing(text);
+  if (!sharing) return readMeal(text, ctx, newId);
+  const result = readMeal(sharing.text, ctx, newId);
+  return { ...result, items: applySharing(result.items, sharing, { sizeUp: true, read: (words) => readDish(words, ctx) }) };
+}
+
+function readMeal(text: string, ctx: EstimateContext, newId: () => string): EstimateResult {
   const { place } = ctx;
   const personal = applicablePersonal(ctx.personal ?? [], place);
-  const segments = joinNamedPieces(splitPieces(requestText(req)), [PUNCTUATED_TERM_INDEX, punctuatedPersonalIndex(personal)]);
+  const segments = joinNamedPieces(splitPieces(text), [PUNCTUATED_TERM_INDEX, punctuatedPersonalIndex(personal)]);
   if (segments.length === 0) return emptyResult();
 
   const personalTerms = personalTermIndex(personal);

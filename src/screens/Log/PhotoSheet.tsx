@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowLeftRight, Plus, X } from 'lucide-react';
+import { ArrowLeftRight, Images, Plus, X } from 'lucide-react';
 import { PATHS } from '@/app/paths';
 import { BottomSheet, SheetTitle } from '@/components/BottomSheet/BottomSheet';
 import { Button } from '@/components/ui/Button';
@@ -45,6 +45,7 @@ function PhotoBody({ file, meal }: { file: File; meal: MealContext }) {
   const foodUrl = useBlobUrl(food ?? undefined);
   const labelUrl = useBlobUrl(label ?? undefined);
   const labelInput = useRef<HTMLInputElement>(null);
+  const labelGallery = useRef<HTMLInputElement>(null);
   const captionId = useId();
   const [caption, setCaption] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,10 +101,16 @@ function PhotoBody({ file, meal }: { file: File; meal: MealContext }) {
           </span>
         ) : null}
         {!label ? (
-          <button type="button" className={styles.tool} onClick={() => labelInput.current?.click()} disabled={busy}>
-            <Plus size={16} strokeWidth={2} aria-hidden="true" />
-            Add nutrition label
-          </button>
+          <>
+            <button type="button" className={styles.tool} onClick={() => labelInput.current?.click()} disabled={busy}>
+              <Plus size={16} strokeWidth={2} aria-hidden="true" />
+              Add nutrition label
+            </button>
+            <button type="button" className={styles.tool} onClick={() => labelGallery.current?.click()} disabled={busy}>
+              <Images size={16} strokeWidth={2} aria-hidden="true" />
+              Label from gallery
+            </button>
+          </>
         ) : null}
         {food && !label ? (
           <button
@@ -142,6 +149,15 @@ function PhotoBody({ file, meal }: { file: File; meal: MealContext }) {
         className={styles.file}
         tabIndex={-1}
         aria-label="Photo of the nutrition label"
+        onChange={onLabel}
+      />
+      <input
+        ref={labelGallery}
+        type="file"
+        accept="image/*"
+        className={styles.file}
+        tabIndex={-1}
+        aria-label="Photo of the nutrition label from the gallery"
         onChange={onLabel}
       />
 

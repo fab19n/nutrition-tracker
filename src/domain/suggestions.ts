@@ -12,7 +12,7 @@ import { byId, normaliseName } from '@/data/catalogue';
 import { addDays, compareDays, daysBetween, weekdayIndex } from '@/domain/day';
 import { fmtInt, roundTo10 } from '@/domain/format';
 import { itemCategory } from '@/domain/insights/categories';
-import { itemFromCatalogue, itemMacros, sumMacros } from '@/domain/meal';
+import { eatenQuantity, itemFromCatalogue, itemMacros, setSharedBy, sharedByOf, sumMacros } from '@/domain/meal';
 import type {
   Id,
   Instant,
@@ -216,6 +216,7 @@ function cleanItem(item: MealItem, id: string): MealItem {
     uncertainty: item.uncertainty,
     source: item.source,
   };
+  if (item.sharedBy !== undefined) copy.sharedBy = item.sharedBy;
   if (item.catalogueId) copy.catalogueId = item.catalogueId;
   if (item.variants) copy.variants = item.variants.map((v) => ({ ...v, macros: { ...v.macros } }));
   if (item.selectedVariant !== undefined) copy.selectedVariant = item.selectedVariant;
@@ -349,7 +350,7 @@ function lighterChoice(item: MealItem): { index: number; saving: number } | unde
   else return undefined;
   const lighter = variants[target];
   if (target < 0 || target >= selected || !lighter) return undefined;
-  const saving = (item.unitMacros.kcal - lighter.macros.kcal) * item.quantity;
+  const saving = (item.unitMacros.kcal - lighter.macros.kcal) * eatenQuantity(item);
   return saving > 0 ? { index: target, saving } : undefined;
 }
 
@@ -439,7 +440,7 @@ function swapCandidates(favourites: Candidate[], input: SuggestionInput): Candid
       for (const swapId of entry?.swaps ?? []) {
         const swapEntry = byId(swapId);
         if (!swapEntry) continue;
-        const swapItem = itemFromCatalogue(swapEntry, { id: `${base.key}#swap${index}`, quantity: item.quantity });
+        const swapItem = setSharedBy(itemFromCatalogue(swapEntry, { id: `${base.key}#swap${index}`, quantity: item.quantity }), sharedByOf(item));
         if (itemMacros(swapItem).kcal >= itemMacros(item).kcal) continue;
         const swapped = base.items.map((it, j) => (j === index ? swapItem : it));
         const lightened = lightenToFit(swapped, left);

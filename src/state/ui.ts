@@ -52,6 +52,8 @@ export interface ReviewDraft {
    * goes when the draft does, never into Dexie or Drive.
    */
   labelPhoto?: Blob;
+  /** Edits: the meal's items when it was opened, so an estimate that arrives meanwhile isn't lost. */
+  openedItems?: MealItem[];
 }
 
 export interface UiState {

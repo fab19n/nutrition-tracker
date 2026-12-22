@@ -8,6 +8,7 @@
  * - windowUnder12h: finished days this week whose eating window (first to last bite) stayed
  *   at 12 hours or less, out of the finished days with meals.
  */
+import { eatenQuantity } from './meal';
 import { DEFAULT_ROLLOVER_HOUR, DEFAULT_TZ, addDays, compareDays, weekStartOf } from './day';
 import { fmtInt } from './format';
 import { eatingWindow } from './timing';
@@ -104,7 +105,7 @@ function isSmallRice(item: MealItem): boolean {
 
 /** "2 teh tarik" on one line are two drinks; half a glass is still one. */
 function servings(item: MealItem): number {
-  return Math.max(1, Math.round(item.quantity));
+  return Math.max(1, Math.round(eatenQuantity(item)));
 }
 
 function plural(n: number, one: string, many: string): string {

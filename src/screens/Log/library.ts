@@ -7,6 +7,7 @@ import { SOURCE_LABEL } from '@/components/SourceTag/SourceTag';
 import { byId, normaliseName, searchCatalogue } from '@/data/catalogue';
 import type { OrderOption } from '@/db/logging';
 import { applicableCorrections, itemFromPersonal, learnedItem, newItemId } from '@/domain/learned';
+import { itemMacros } from '@/domain/meal';
 import type { CatalogueItem, MealItem, PersonalItem, Place, SourceTag, Usual } from '@/domain/types';
 import { GUESS_DEFAULT_KCAL, GUESS_NORMAL_INDEX, GUESS_QUESTION, GUESS_UNCERTAINTY, guessMacrosFor, guessVariants } from '@/estimate/local/guess';
 import { estimateLocally } from '@/estimate/localEstimator';
@@ -42,7 +43,7 @@ export function itemDisplayName(item: MealItem): string {
 }
 
 export function itemsKcal(items: readonly MealItem[]): number {
-  return items.reduce((sum, item) => sum + item.unitMacros.kcal * item.quantity, 0);
+  return items.reduce((sum, item) => sum + itemMacros(item).kcal, 0);
 }
 
 export interface LibraryResult {
@@ -207,7 +208,7 @@ export function buildLogMatches(
         id: `item:${key}`,
         name: itemDisplayName(item),
         detail: sourceDetail(item.source),
-        kcal: item.unitMacros.kcal * item.quantity,
+        kcal: itemMacros(item).kcal,
         item,
       });
       if (matches.length >= limit) break;

@@ -24,7 +24,7 @@ import { createPlace, listPlaceOrders, setPlaceOilLevel, type LatLng, type Order
 import { findPlaceByName, getPlace, getPot, listMealsInRange, listPersonalItemsForPlace, listPlaces } from '@/db/repo';
 import { now } from '@/domain/clock';
 import { addDays, compareDays, weekStartOf } from '@/domain/day';
-import { itemMacros, mealMacros } from '@/domain/meal';
+import { mealMacros } from '@/domain/meal';
 import type { CatalogueItem, FoodCategory, Id, Instant, LogicalDay, MealLog, OilLevel, PersonalItem, Place, PlaceType, Variant } from '@/domain/types';
 
 /** Stats look back this many days, today included (S22 "14 visits in 30 days"). */
@@ -293,7 +293,7 @@ export function homeDishesFrom(meals: readonly MealLog[], limit: number = HOME_D
       seen.add(key);
       const group = groups.get(key) ?? { name: food?.name ?? item.name, times: 0, kcal: [] };
       group.times += 1;
-      group.kcal.push(itemMacros(item).kcal / Math.max(1, item.quantity));
+      group.kcal.push((item.unitMacros.kcal * item.quantity) / Math.max(1, item.quantity));
       groups.set(key, group);
     }
   }

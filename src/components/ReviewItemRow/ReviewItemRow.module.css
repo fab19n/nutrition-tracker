@@ -77,6 +77,15 @@
   margin-top: 8px;
 }
 
+/* − ×1 + and "Shared?"; the open people chips wrap under the stepper on a narrow phone. */
+.amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+
 /* C25 in the row: a free-text answer to the estimator's question, or Skip. */
 .answer {
   display: flex;
@@ -107,6 +116,7 @@
 }
 
 .update {
+  position: relative;
   flex: none;
   min-height: 36px;
   padding: 0 12px;
@@ -115,6 +125,13 @@
   color: var(--on-accent);
   font-size: 13px;
   font-weight: 700;
+}
+
+/* Keep a 44px hit area on the small pill. */
+.update::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 
 .update:disabled {

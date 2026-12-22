@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { Camera, ChefHat, CookingPot, Repeat, Utensils } from 'lucide-react';
+import { Camera, ChefHat, CookingPot, Images, Repeat, Utensils } from 'lucide-react';
 import { useSheet } from '@/app/navigation';
 import { PATHS } from '@/app/paths';
 import { LogInput } from '@/components/LogInput/LogInput';
@@ -48,7 +48,7 @@ export function cookButtonLabel(cooks: readonly { name: string }[]): string {
 
 /**
  * S09 Log sheet: Place · time · slot, the text box with instant library matches, the quick
- * ways in (Photo · Plate · Usuals · Pot), Cook a meal and what you usually have at this Place.
+ * ways in (Photo · Gallery · Plate · Usuals · Pot), Cook a meal and what you usually have at this Place.
  * Sheet content only; the shell wraps it in a BottomSheet.
  */
 export function LogSheetContent({ close }: { close: () => void }) {
@@ -83,6 +83,7 @@ export function LogSheetContent({ close }: { close: () => void }) {
   const [nested, setNested] = useState<Nested>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
 
   // Location: asked only now that Log is open, with a primer the first time.
   const [primerSeen, setPrimerSeen] = useState(readPrimerSeen);
@@ -165,6 +166,7 @@ export function LogSheetContent({ close }: { close: () => void }) {
     setNested('photo');
   };
   const openCamera = () => fileRef.current?.click();
+  const openGallery = () => galleryRef.current?.click();
 
   const rows: OrderOption[] = place ? (placeOrders ?? []) : (usuals ?? []).slice(0, 3).map(usualOption);
   const potRows = pots ?? [];
@@ -237,6 +239,7 @@ export function LogSheetContent({ close }: { close: () => void }) {
         <QuickActionRow
           actions={[
             { id: 'photo', label: 'Photo', icon: <Camera size={20} strokeWidth={2} />, onPress: openCamera },
+            { id: 'gallery', label: 'Gallery', icon: <Images size={20} strokeWidth={2} />, onPress: openGallery },
             {
               id: 'plate',
               label: 'Plate',
@@ -273,6 +276,16 @@ export function LogSheetContent({ close }: { close: () => void }) {
         className={styles.file}
         tabIndex={-1}
         aria-label="Photo of your meal"
+        onChange={onFile}
+      />
+      {/* No capture: with it, Android opens the camera and never offers the photos you already have. */}
+      <input
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
+        className={styles.file}
+        tabIndex={-1}
+        aria-label="Photo of your meal from the gallery"
         onChange={onFile}
       />
 

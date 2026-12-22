@@ -178,9 +178,9 @@ describe('CSV export', () => {
     // A 12:30am supper keeps its logical day.
     expect(meals?.find((line) => line.startsWith('meal-2026-10-09-supper,'))).toContain(',2026-10-09,2026-10-09T16:30:00.000Z,2026-10-10 00:30,');
 
-    expect(items?.[0]).toBe('meal_id,logical_day,item_id,name,catalogue_id,portion,quantity,kcal,protein_g,carbs_g,fat_g,uncertainty,source,edited,original_kcal');
-    expect(items).toContain('meal-2026-10-16-lunch,2026-10-16,meal-2026-10-16-lunch-5,Kuah on rice,kuah-on-rice,Some,1,60,1,4,4.6,0.15,catalogue,no,');
-    expect(items?.find((line) => line.startsWith('meal-2026-10-13-dinner,') && line.includes('Nasi kandar rice'))).toMatch(/,yes,430$/);
+    expect(items?.[0]).toBe('meal_id,logical_day,item_id,name,catalogue_id,portion,quantity,kcal,protein_g,carbs_g,fat_g,uncertainty,source,edited,original_kcal,shared_by');
+    expect(items).toContain('meal-2026-10-16-lunch,2026-10-16,meal-2026-10-16-lunch-5,Kuah on rice,kuah-on-rice,Some,1,60,1,4,4.6,0.15,catalogue,no,,1');
+    expect(items?.find((line) => line.startsWith('meal-2026-10-13-dinner,') && line.includes('Nasi kandar rice'))).toMatch(/,yes,430,1$/);
 
     expect(weights?.[0]).toBe('logical_day,measured_at_utc,measured_at_local,kg');
     expect(weights?.[1]).toBe('2026-10-03,2026-10-03T00:05:00.000Z,2026-10-03 08:05,78.6');
